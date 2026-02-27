@@ -1,9 +1,9 @@
 import { eq, desc } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
-import { initDb, getDb } from '../db/client';
+import { initDb, getDb, getRawDb } from '../db/client';
 import { runMigrations } from '../db/migrate';
 import { projects, tasks, conversations } from '../db/schema';
-import type { Project, Task, Conversation } from '@shared/types';
+import type { Project, Task, Conversation, TaskStage } from '@shared/types';
 
 export class DatabaseService {
   private static initialized = false;
@@ -24,9 +24,7 @@ export class DatabaseService {
     return rows.map(this.mapProject);
   }
 
-  static saveProject(
-    data: Partial<Project> & { name: string; path: string },
-  ): Project {
+  static saveProject(data: Partial<Project> & { name: string; path: string }): Project {
     const db = getDb();
     const id = data.id || randomUUID();
     const now = new Date().toISOString();
@@ -68,7 +66,12 @@ export class DatabaseService {
 
   static getTasks(projectId: string): Task[] {
     const db = getDb();
-    const rows = db.select().from(tasks).where(eq(tasks.projectId, projectId)).orderBy(desc(tasks.createdAt)).all();
+    const rows = db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.projectId, projectId))
+      .orderBy(desc(tasks.createdAt))
+      .all();
     return rows.map(this.mapTask);
   }
 
@@ -92,6 +95,8 @@ export class DatabaseService {
         useWorktree: data.useWorktree ?? true,
         autoApprove: data.autoApprove ?? false,
         linkedIssues: linkedIssuesJson,
+        stage: data.stage ?? 'planning',
+        stageOrder: data.stageOrder ?? 0,
         createdAt: now,
         updatedAt: now,
       })
@@ -133,15 +138,32 @@ export class DatabaseService {
       .run();
   }
 
+  static updateTaskStage(id: string, stage: TaskStage, stageOrder: number): void {
+    const db = getDb();
+    db.update(tasks)
+      .set({ stage, stageOrder, updatedAt: new Date().toISOString() })
+      .where(eq(tasks.id, id))
+      .run();
+  }
+
+  static reorderTasksInStage(updates: { id: string; stageOrder: number }[]): void {
+    const rawDb = getRawDb();
+    if (!rawDb) throw new Error('Raw database not available');
+    const stmt = rawDb.prepare('UPDATE tasks SET stage_order = ?, updated_at = ? WHERE id = ?');
+    const now = new Date().toISOString();
+    const run = rawDb.transaction(() => {
+      for (const u of updates) {
+        stmt.run(u.stageOrder, now, u.id);
+      }
+    });
+    run();
+  }
+
   // ── Conversations ────────────────────────────────────────
 
   static getConversations(taskId: string): Conversation[] {
     const db = getDb();
-    const rows = db
-      .select()
-      .from(conversations)
-      .where(eq(conversations.taskId, taskId))
-      .all();
+    const rows = db.select().from(conversations).where(eq(conversations.taskId, taskId)).all();
     return rows.map(this.mapConversation);
   }
 
@@ -149,11 +171,7 @@ export class DatabaseService {
     const db = getDb();
 
     // Check if main conversation exists
-    const existing = db
-      .select()
-      .from(conversations)
-      .where(eq(conversations.taskId, taskId))
-      .all();
+    const existing = db.select().from(conversations).where(eq(conversations.taskId, taskId)).all();
 
     const main = existing.find((c) => c.isMain);
     if (main) return this.mapConversation(main);
@@ -213,6 +231,8 @@ export class DatabaseService {
       useWorktree: row.useWorktree ?? true,
       autoApprove: row.autoApprove ?? false,
       linkedIssues,
+      stage: (row.stage as TaskStage) ?? 'planning',
+      stageOrder: row.stageOrder ?? 0,
       archivedAt: row.archivedAt,
       createdAt: row.createdAt ?? '',
       updatedAt: row.updatedAt ?? '',

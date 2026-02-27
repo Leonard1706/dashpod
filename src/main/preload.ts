@@ -22,6 +22,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteTask: (id: string) => ipcRenderer.invoke('db:deleteTask', id),
   archiveTask: (id: string) => ipcRenderer.invoke('db:archiveTask', id),
   restoreTask: (id: string) => ipcRenderer.invoke('db:restoreTask', id),
+  updateTaskStage: (args: { id: string; stage: string; stageOrder: number }) =>
+    ipcRenderer.invoke('db:updateTaskStage', args),
+  reorderTasksInStage: (updates: { id: string; stageOrder: number }[]) =>
+    ipcRenderer.invoke('db:reorderTasksInStage', updates),
 
   // Database - Conversations
   getConversations: (taskId: string) => ipcRenderer.invoke('db:getConversations', taskId),
@@ -70,8 +74,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // Remote control
-  ptyRemoteControlEnable: (ptyId: string) =>
-    ipcRenderer.invoke('pty:remoteControl:enable', ptyId),
+  ptyRemoteControlEnable: (ptyId: string) => ipcRenderer.invoke('pty:remoteControl:enable', ptyId),
   ptyRemoteControlGetAllStates: () => ipcRenderer.invoke('pty:remoteControl:getAllStates'),
   onRemoteControlStateChanged: (
     callback: (data: { ptyId: string; state: { url: string; active: boolean } | null }) => void,

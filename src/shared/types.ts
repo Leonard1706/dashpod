@@ -1,3 +1,18 @@
+export type TaskStage =
+  | 'planning'
+  | 'needs_clarification'
+  | 'implementing'
+  | 'reviewing'
+  | 'deployed';
+
+export const TASK_STAGES: { key: TaskStage; label: string }[] = [
+  { key: 'planning', label: 'Planning' },
+  { key: 'needs_clarification', label: 'Needs Clarification' },
+  { key: 'implementing', label: 'Implementing' },
+  { key: 'reviewing', label: 'Reviewing' },
+  { key: 'deployed', label: 'Deployed' },
+];
+
 export interface Project {
   id: string;
   name: string;
@@ -19,6 +34,8 @@ export interface Task {
   useWorktree: boolean;
   autoApprove: boolean;
   linkedIssues: number[] | null;
+  stage: TaskStage;
+  stageOrder: number;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

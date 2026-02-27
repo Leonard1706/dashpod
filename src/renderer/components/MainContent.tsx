@@ -1,6 +1,6 @@
 import React from 'react';
 import { TerminalPane } from './TerminalPane';
-import { Terminal, FolderOpen, GitBranch, Globe } from 'lucide-react';
+import { Terminal, FolderOpen, GitBranch, Globe, List, LayoutGrid } from 'lucide-react';
 import type { Project, Task, RemoteControlState } from '../../shared/types';
 
 /** Convert a git remote URL (SSH or HTTPS) to a GitHub issues base URL */
@@ -25,6 +25,8 @@ interface MainContentProps {
   remoteControlStates?: Record<string, RemoteControlState>;
   onSelectTask?: (id: string) => void;
   onEnableRemoteControl?: (taskId: string) => void;
+  viewMode?: 'list' | 'board';
+  onViewModeChange?: (mode: 'list' | 'board') => void;
 }
 
 export function MainContent({
@@ -37,6 +39,8 @@ export function MainContent({
   remoteControlStates = {},
   onSelectTask,
   onEnableRemoteControl,
+  viewMode = 'list',
+  onViewModeChange,
 }: MainContentProps) {
   if (!activeProject) {
     return (
@@ -174,6 +178,36 @@ export function MainContent({
             >
               <Globe size={14} strokeWidth={1.8} />
             </button>
+          )}
+          {onViewModeChange && (
+            <div
+              className={`flex items-center gap-0.5 rounded-md border border-border/60 p-0.5 ${
+                taskActivity[activeTask.id] ? '' : 'ml-auto'
+              }`}
+            >
+              <button
+                onClick={() => onViewModeChange('list')}
+                className={`p-1 rounded transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-accent text-foreground'
+                    : 'text-muted-foreground/50 hover:text-foreground'
+                }`}
+                title="List view"
+              >
+                <List size={14} strokeWidth={1.8} />
+              </button>
+              <button
+                onClick={() => onViewModeChange('board')}
+                className={`p-1 rounded transition-colors ${
+                  viewMode === 'board'
+                    ? 'bg-accent text-foreground'
+                    : 'text-muted-foreground/50 hover:text-foreground'
+                }`}
+                title="Board view"
+              >
+                <LayoutGrid size={14} strokeWidth={1.8} />
+              </button>
+            </div>
           )}
         </>
       )}

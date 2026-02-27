@@ -16,10 +16,12 @@ import { AddProjectModal } from './components/AddProjectModal';
 import { DeleteTaskModal } from './components/DeleteTaskModal';
 import { RemoteControlModal } from './components/RemoteControlModal';
 import { SettingsModal } from './components/SettingsModal';
+import { BoardView } from './components/board/BoardView';
 import { ToastContainer } from './components/Toast';
 import type {
   Project,
   Task,
+  TaskStage,
   GitStatus,
   DiffResult,
   GithubIssue,
@@ -42,6 +44,9 @@ export function App() {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(() =>
     localStorage.getItem('activeTaskId'),
   );
+  const [viewMode, setViewMode] = useState<'list' | 'board'>(() => {
+    return (localStorage.getItem('viewMode') as 'list' | 'board') || 'list';
+  });
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskModalProjectId, setTaskModalProjectId] = useState<string | null>(null);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
@@ -787,6 +792,86 @@ export function App() {
     }
   }
 
+  // ── View Mode ───────────────────────────────────────────
+
+  function handleViewModeChange(mode: 'list' | 'board') {
+    setViewMode(mode);
+    localStorage.setItem('viewMode', mode);
+  }
+
+  async function handleMoveTask(taskId: string, stage: TaskStage, dropIndex: number) {
+    // Find the task's project
+    let projectId: string | null = null;
+    for (const [pid, projectTasks] of Object.entries(tasksByProject)) {
+      if (projectTasks.some((t) => t.id === taskId)) {
+        projectId = pid;
+        break;
+      }
+    }
+    if (!projectId) return;
+
+    // Optimistic update: move the task in local state
+    setTasksByProject((prev) => {
+      const projectTasks = prev[projectId!];
+      if (!projectTasks) return prev;
+
+      const updated = projectTasks.map((t) => {
+        if (t.id === taskId) {
+          return { ...t, stage, stageOrder: dropIndex };
+        }
+        return t;
+      });
+
+      // Recalculate stageOrder for all tasks in the target stage
+      const inStage = updated
+        .filter((t) => t.stage === stage && !t.archivedAt)
+        .sort((a, b) => a.stageOrder - b.stageOrder);
+
+      // Move the dragged task to the target position
+      const draggedIdx = inStage.findIndex((t) => t.id === taskId);
+      if (draggedIdx !== -1) {
+        const [moved] = inStage.splice(draggedIdx, 1);
+        const insertAt = Math.min(dropIndex, inStage.length);
+        inStage.splice(insertAt, 0, moved);
+      }
+
+      // Assign sequential stageOrder
+      const orderMap = new Map<string, number>();
+      inStage.forEach((t, i) => orderMap.set(t.id, i));
+
+      const result = updated.map((t) => {
+        const order = orderMap.get(t.id);
+        if (order !== undefined) {
+          return { ...t, stageOrder: order };
+        }
+        return t;
+      });
+
+      return { ...prev, [projectId!]: result };
+    });
+
+    // Persist to DB
+    await window.electronAPI.updateTaskStage({ id: taskId, stage, stageOrder: dropIndex });
+
+    // Reload to get consistent ordering
+    if (projectId) {
+      await loadTasksForProject(projectId);
+    }
+  }
+
+  function handleBoardCardClick(taskId: string) {
+    // Find which project owns this task
+    for (const [projectId, projectTasks] of Object.entries(tasksByProject)) {
+      const task = projectTasks.find((t) => t.id === taskId);
+      if (task) {
+        setActiveProjectId(projectId);
+        setActiveTaskId(taskId);
+        handleViewModeChange('list');
+        return;
+      }
+    }
+  }
+
   // ── Git Handlers ─────────────────────────────────────────
 
   async function handleStageFile(filePath: string) {
@@ -948,41 +1033,55 @@ export function App() {
           className={sidebarAnimating || changesAnimating ? 'panel-transition' : ''}
           minSize={35}
         >
-          <ShellDrawerWrapper
-            enabled={shellDrawerEnabled && shellDrawerPosition === 'main'}
-            taskId={activeTask?.id ?? null}
-            cwd={activeTask?.path ?? null}
-            collapsed={shellDrawerCollapsed}
-            label={activeTask?.useWorktree ? 'Worktree' : 'Terminal'}
-            panelRef={shellDrawerPanelRef}
-            animating={shellDrawerAnimating}
-            onAnimate={() => setShellDrawerAnimating(true)}
-            onCollapse={() => {
-              setShellDrawerCollapsed(true);
-              localStorage.setItem('shellDrawerCollapsed', 'true');
-              setTimeout(() => setShellDrawerAnimating(false), 200);
-            }}
-            onExpand={() => {
-              setShellDrawerCollapsed(false);
-              localStorage.setItem('shellDrawerCollapsed', 'false');
-              setTimeout(() => setShellDrawerAnimating(false), 200);
-            }}
-          >
-            <MainContent
-              activeTask={activeTask}
-              activeProject={activeProject}
-              sidebarCollapsed={sidebarCollapsed}
+          {viewMode === 'board' && activeProject ? (
+            <BoardView
+              projectName={activeProject.name}
               tasks={activeProjectTasks}
-              activeTaskId={activeTaskId}
               taskActivity={taskActivity}
-              remoteControlStates={remoteControlStates}
-              onSelectTask={setActiveTaskId}
-              onEnableRemoteControl={(taskId) => setRemoteControlModalPtyId(taskId)}
+              viewMode={viewMode}
+              onViewModeChange={handleViewModeChange}
+              onMoveTask={handleMoveTask}
+              onCardClick={handleBoardCardClick}
             />
-          </ShellDrawerWrapper>
+          ) : (
+            <ShellDrawerWrapper
+              enabled={shellDrawerEnabled && shellDrawerPosition === 'main'}
+              taskId={activeTask?.id ?? null}
+              cwd={activeTask?.path ?? null}
+              collapsed={shellDrawerCollapsed}
+              label={activeTask?.useWorktree ? 'Worktree' : 'Terminal'}
+              panelRef={shellDrawerPanelRef}
+              animating={shellDrawerAnimating}
+              onAnimate={() => setShellDrawerAnimating(true)}
+              onCollapse={() => {
+                setShellDrawerCollapsed(true);
+                localStorage.setItem('shellDrawerCollapsed', 'true');
+                setTimeout(() => setShellDrawerAnimating(false), 200);
+              }}
+              onExpand={() => {
+                setShellDrawerCollapsed(false);
+                localStorage.setItem('shellDrawerCollapsed', 'false');
+                setTimeout(() => setShellDrawerAnimating(false), 200);
+              }}
+            >
+              <MainContent
+                activeTask={activeTask}
+                activeProject={activeProject}
+                sidebarCollapsed={sidebarCollapsed}
+                tasks={activeProjectTasks}
+                activeTaskId={activeTaskId}
+                taskActivity={taskActivity}
+                remoteControlStates={remoteControlStates}
+                onSelectTask={setActiveTaskId}
+                onEnableRemoteControl={(taskId) => setRemoteControlModalPtyId(taskId)}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
+              />
+            </ShellDrawerWrapper>
+          )}
         </Panel>
 
-        {activeTask && (
+        {activeTask && viewMode === 'list' && (
           <>
             <PanelResizeHandle disabled={changesPanelCollapsed} className="w-[1px] bg-border/40" />
             <Panel

@@ -3,6 +3,7 @@ import type {
   Project,
   Task,
   Conversation,
+  TaskStage,
   WorktreeInfo,
   TerminalSnapshot,
   GitStatus,
@@ -44,6 +45,14 @@ export interface ElectronAPI {
   deleteTask: (id: string) => Promise<IpcResponse<void>>;
   archiveTask: (id: string) => Promise<IpcResponse<void>>;
   restoreTask: (id: string) => Promise<IpcResponse<void>>;
+  updateTaskStage: (args: {
+    id: string;
+    stage: TaskStage;
+    stageOrder: number;
+  }) => Promise<IpcResponse<void>>;
+  reorderTasksInStage: (
+    updates: { id: string; stageOrder: number }[],
+  ) => Promise<IpcResponse<void>>;
 
   // Database - Conversations
   getConversations: (taskId: string) => Promise<IpcResponse<Conversation[]>>;
@@ -119,9 +128,7 @@ export interface ElectronAPI {
 
   // Remote control
   ptyRemoteControlEnable: (ptyId: string) => Promise<IpcResponse<void>>;
-  ptyRemoteControlGetAllStates: () => Promise<
-    IpcResponse<Record<string, RemoteControlState>>
-  >;
+  ptyRemoteControlGetAllStates: () => Promise<IpcResponse<Record<string, RemoteControlState>>>;
   onRemoteControlStateChanged: (
     callback: (data: { ptyId: string; state: RemoteControlState | null }) => void,
   ) => () => void;

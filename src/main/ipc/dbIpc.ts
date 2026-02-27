@@ -78,6 +78,34 @@ export function registerDbIpc(): void {
     }
   });
 
+  ipcMain.handle(
+    'db:updateTaskStage',
+    (_event, args: { id: string; stage: string; stageOrder: number }) => {
+      try {
+        DatabaseService.updateTaskStage(
+          args.id,
+          args.stage as import('@shared/types').TaskStage,
+          args.stageOrder,
+        );
+        return { success: true };
+      } catch (error) {
+        return { success: false, error: String(error) };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'db:reorderTasksInStage',
+    (_event, updates: { id: string; stageOrder: number }[]) => {
+      try {
+        DatabaseService.reorderTasksInStage(updates);
+        return { success: true };
+      } catch (error) {
+        return { success: false, error: String(error) };
+      }
+    },
+  );
+
   // ── Conversations ────────────────────────────────────────
 
   ipcMain.handle('db:getConversations', (_event, taskId: string) => {
