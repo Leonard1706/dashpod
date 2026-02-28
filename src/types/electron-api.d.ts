@@ -70,6 +70,7 @@ export interface ElectronAPI {
     baseRef?: string;
     projectId: string;
     linkedIssueNumbers?: number[];
+    pushRemote?: boolean;
   }) => Promise<IpcResponse<WorktreeInfo>>;
   worktreeRemove: (args: {
     projectPath: string;
@@ -86,6 +87,7 @@ export interface ElectronAPI {
     taskName: string;
     baseRef?: string;
     linkedIssueNumbers?: number[];
+    pushRemote?: boolean;
   }) => Promise<IpcResponse<WorktreeInfo>>;
   worktreeEnsureReserve: (args: {
     projectId: string;
