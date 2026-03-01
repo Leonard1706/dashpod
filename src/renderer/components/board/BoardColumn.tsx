@@ -1,4 +1,5 @@
 import React from 'react';
+import { Settings2 } from 'lucide-react';
 import { BoardCard } from './BoardCard';
 import type { Task, TaskStage } from '../../../shared/types';
 
@@ -16,6 +17,7 @@ interface BoardColumnProps {
   onDragOverColumn: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent, index: number) => void;
   onCardClick: (taskId: string) => void;
+  onConfigureStage?: (stage: TaskStage, rect: DOMRect) => void;
 }
 
 export function BoardColumn({
@@ -32,6 +34,7 @@ export function BoardColumn({
   onDragOverColumn,
   onDrop,
   onCardClick,
+  onConfigureStage,
 }: BoardColumnProps) {
   return (
     <div
@@ -43,11 +46,23 @@ export function BoardColumn({
       onDragOver={(e) => onDragOverColumn(e)}
       onDrop={(e) => onDrop(e, tasks.length)}
     >
-      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border/40">
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border/40 group">
         <span className="text-[12px] font-semibold text-foreground/80 uppercase tracking-wider">
           {label}
         </span>
         <span className="text-[11px] text-muted-foreground/50 font-medium">{tasks.length}</span>
+        {onConfigureStage && (
+          <button
+            onClick={(e) => {
+              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              onConfigureStage(stage, rect);
+            }}
+            className="ml-auto p-0.5 rounded text-muted-foreground/30 hover:text-foreground hover:bg-accent/60 transition-colors opacity-0 group-hover:opacity-100"
+            title="Configure stage prompt"
+          >
+            <Settings2 size={12} strokeWidth={1.8} />
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto p-2 space-y-2 min-h-[60px]">

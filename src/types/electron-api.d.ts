@@ -13,6 +13,8 @@ import type {
   CommitGraphData,
   CommitDetail,
   RemoteControlState,
+  TranscriptMessage,
+  SessionEntry,
 } from '../shared/types';
 
 export interface ElectronAPI {
@@ -146,12 +148,16 @@ export interface ElectronAPI {
     cwd: string;
     prompt: string;
     meta?: { issueNumbers: number[]; gitRemote?: string };
+    stageMeta?: { taskId: string; currentStage: string };
   }) => Promise<IpcResponse<void>>;
 
   // App lifecycle
   onBeforeQuit: (callback: () => void) => () => void;
   onFocusTask: (callback: (taskId: string) => void) => () => void;
   onToast: (callback: (data: { message: string; url?: string }) => void) => () => void;
+  onTaskStageChanged: (
+    callback: (data: { taskId: string; stage: string; projectId?: string }) => void,
+  ) => () => void;
 
   // Settings
   setDesktopNotification: (opts: { enabled: boolean }) => void;
@@ -172,6 +178,38 @@ export interface ElectronAPI {
     issueNumber: number,
     branch: string,
   ) => Promise<IpcResponse<void>>;
+
+  // Stage prompts
+  stagePromptGet: (args: {
+    projectPath: string;
+    stage: string;
+  }) => Promise<IpcResponse<{ prompt: string; isCustom: boolean }>>;
+  stagePromptSave: (args: {
+    projectPath: string;
+    stage: string;
+    content: string;
+  }) => Promise<IpcResponse<void>>;
+  stagePromptDelete: (args: { projectPath: string; stage: string }) => Promise<IpcResponse<void>>;
+  stagePromptInject: (args: {
+    taskId: string;
+    stage: string;
+    projectPath: string;
+  }) => Promise<IpcResponse<void>>;
+
+  // Transcripts
+  transcriptGetSessions: (cwd: string) => Promise<IpcResponse<SessionEntry[]>>;
+  transcriptRead: (args: {
+    jsonlPath: string;
+    limit?: number;
+  }) => Promise<IpcResponse<TranscriptMessage[]>>;
+  transcriptGetLatest: (args: {
+    cwd: string;
+    limit?: number;
+  }) => Promise<IpcResponse<{ session: SessionEntry | null; messages: TranscriptMessage[] }>>;
+  transcriptGetSessionPath: (args: {
+    cwd: string;
+    sessionId: string;
+  }) => Promise<IpcResponse<string>>;
 
   // Git detection
   detectGit: (

@@ -36,7 +36,7 @@ export function runMigrations(): void {
       use_worktree INTEGER DEFAULT 1,
       auto_approve INTEGER DEFAULT 0,
       linked_issues TEXT,
-      stage TEXT NOT NULL DEFAULT 'planning',
+      stage TEXT NOT NULL DEFAULT 'backlog',
       stage_order INTEGER NOT NULL DEFAULT 0,
       archived_at TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -73,7 +73,7 @@ export function runMigrations(): void {
     /* already exists */
   }
   try {
-    rawDb.exec(`ALTER TABLE tasks ADD COLUMN stage TEXT NOT NULL DEFAULT 'planning'`);
+    rawDb.exec(`ALTER TABLE tasks ADD COLUMN stage TEXT NOT NULL DEFAULT 'backlog'`);
   } catch {
     /* already exists */
   }
@@ -82,6 +82,14 @@ export function runMigrations(): void {
   } catch {
     /* already exists */
   }
+
+  // Remap old stage values to new ones
+  rawDb.exec(`UPDATE tasks SET stage = 'planning' WHERE stage = 'needs_clarification'`);
+  rawDb.exec(`UPDATE tasks SET stage = 'done' WHERE stage = 'deployed'`);
+  rawDb.exec(`UPDATE tasks SET stage = 'review' WHERE stage = 'reviewing'`);
+
+  // Update default stage from 'planning' to 'backlog' for new tasks
+  // (existing 'planning' tasks stay as 'planning')
 
   rawDb.pragma('foreign_keys = ON');
 }

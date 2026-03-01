@@ -1,15 +1,23 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { TerminalPane } from './TerminalPane';
-import { Terminal, FolderOpen, GitBranch, Globe, ChevronLeft } from 'lucide-react';
-import type { Project, Task, RemoteControlState } from '../../shared/types';
+import {
+  Terminal,
+  FolderOpen,
+  GitBranch,
+  Globe,
+  ChevronLeft,
+  ChevronRight,
+  Send,
+  Play,
+} from 'lucide-react';
+import { TASK_STAGES } from '../../shared/types';
+import type { Project, Task, TaskStage, RemoteControlState } from '../../shared/types';
 
 /** Convert a git remote URL (SSH or HTTPS) to a GitHub issues base URL */
 function issueUrl(remote: string | null, num: number): string | null {
   if (!remote) return null;
-  // git@github.com:org/repo.git → https://github.com/org/repo/issues/N
   const ssh = remote.match(/git@github\.com:(.+?)(?:\.git)?$/);
   if (ssh) return `https://github.com/${ssh[1]}/issues/${num}`;
-  // https://github.com/org/repo.git → https://github.com/org/repo/issues/N
   const https = remote.match(/https:\/\/github\.com\/(.+?)(?:\.git)?$/);
   if (https) return `https://github.com/${https[1]}/issues/${num}`;
   return null;
@@ -26,6 +34,7 @@ interface MainContentProps {
   onSelectTask?: (id: string) => void;
   onEnableRemoteControl?: (taskId: string) => void;
   onBackToBoard?: () => void;
+  onUpdateStage?: (taskId: string, stage: TaskStage) => void;
 }
 
 export function MainContent({
@@ -39,7 +48,30 @@ export function MainContent({
   onSelectTask,
   onEnableRemoteControl,
   onBackToBoard,
+  onUpdateStage,
 }: MainContentProps) {
+  const [feedback, setFeedback] = useState('');
+
+  const handleSendFeedback = useCallback(() => {
+    if (!feedback.trim() || !activeTask) return;
+    window.electronAPI.ptyInput({ id: activeTask.id, data: feedback + '\r' });
+    setFeedback('');
+  }, [feedback, activeTask]);
+
+  const handleSendAndPromote = useCallback(() => {
+    if (!activeTask) return;
+    if (feedback.trim()) {
+      window.electronAPI.ptyInput({ id: activeTask.id, data: feedback + '\r' });
+      setFeedback('');
+    }
+    const stageKeys = TASK_STAGES.map((s) => s.key);
+    const idx = stageKeys.indexOf(activeTask.stage);
+    const nextStage = idx < stageKeys.length - 1 ? stageKeys[idx + 1] : null;
+    if (nextStage && onUpdateStage) {
+      onUpdateStage(activeTask.id, nextStage);
+    }
+  }, [feedback, activeTask, onUpdateStage]);
+
   if (!activeProject) {
     return (
       <div className="h-full flex items-center justify-center bg-background">
@@ -80,6 +112,14 @@ export function MainContent({
       </div>
     );
   }
+
+  // Backlog gate
+  const isBacklog = activeTask.stage === 'backlog';
+
+  const stageKeys = TASK_STAGES.map((s) => s.key);
+  const stageIdx = stageKeys.indexOf(activeTask.stage);
+  const nextStage = stageIdx < stageKeys.length - 1 ? stageKeys[stageIdx + 1] : null;
+  const stageLabel = TASK_STAGES[stageIdx]?.label ?? activeTask.stage;
 
   const backButton = onBackToBoard ? (
     <button
@@ -143,6 +183,20 @@ export function MainContent({
       ) : (
         <>
           {backButton}
+
+          {/* Stage pill */}
+          {activeTask.stage && onUpdateStage && (
+            <button
+              onClick={() => nextStage && onUpdateStage(activeTask.id, nextStage)}
+              disabled={!nextStage}
+              className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium hover:bg-primary/20 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+              title={nextStage ? `Promote to ${TASK_STAGES[stageIdx + 1]?.label}` : 'Final stage'}
+            >
+              <span>{stageLabel}</span>
+              {nextStage && <ChevronRight size={10} strokeWidth={2} />}
+            </button>
+          )}
+
           <div className="flex items-center gap-2">
             <div className="w-[7px] h-[7px] rounded-full bg-[hsl(var(--git-added))] status-pulse" />
             <span className="text-[13px] font-medium text-foreground">{activeTask.name}</span>
@@ -194,6 +248,35 @@ export function MainContent({
     </div>
   );
 
+  // Backlog gate content
+  if (isBacklog) {
+    return (
+      <div className="h-full flex flex-col bg-background">
+        {taskHeader}
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center animate-fade-in">
+            <div className="w-14 h-14 rounded-2xl bg-accent/60 flex items-center justify-center mx-auto mb-4">
+              <FolderOpen size={22} className="text-muted-foreground/40" strokeWidth={1.5} />
+            </div>
+            <h2 className="text-[15px] font-semibold text-foreground/80 mb-1.5">
+              Task is in the backlog
+            </h2>
+            <p className="text-[13px] text-muted-foreground/60 mb-4">
+              Move to Planning to start an agent session
+            </p>
+            <button
+              onClick={() => onUpdateStage?.(activeTask.id, 'planning')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[13px] font-medium hover:bg-primary/20 transition-colors"
+            >
+              <Play size={14} strokeWidth={1.8} />
+              Move to Planning
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col bg-background">
       {taskHeader}
@@ -204,6 +287,46 @@ export function MainContent({
           cwd={activeTask.path}
           autoApprove={activeTask.autoApprove}
         />
+      </div>
+      {/* Persistent feedback bar */}
+      <div className="flex-shrink-0 border-t border-border/60 px-3 py-2 bg-[hsl(var(--surface-0))]">
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            placeholder="Send feedback to agent..."
+            className="flex-1 h-[30px] rounded-md border border-border/60 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-primary/40"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (e.metaKey && nextStage) {
+                  handleSendAndPromote();
+                } else {
+                  handleSendFeedback();
+                }
+              }
+            }}
+          />
+          <button
+            onClick={handleSendFeedback}
+            disabled={!feedback.trim()}
+            className="flex items-center gap-1 px-2.5 h-[30px] rounded-md bg-primary/10 text-primary text-[11px] font-medium hover:bg-primary/20 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <Send size={11} strokeWidth={1.8} />
+            Send
+          </button>
+          {nextStage && (
+            <button
+              onClick={handleSendAndPromote}
+              className="flex items-center gap-1 px-2.5 h-[30px] rounded-md bg-primary text-[hsl(var(--background))] text-[11px] font-medium hover:bg-primary/90 transition-colors"
+              title={`${feedback.trim() ? 'Send & ' : ''}Promote to ${TASK_STAGES[stageIdx + 1]?.label}`}
+            >
+              <ChevronRight size={12} strokeWidth={2} />
+              {TASK_STAGES[stageIdx + 1]?.label}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

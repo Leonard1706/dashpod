@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import { type WebContents, app } from 'electron';
 import { activityMonitor } from './ActivityMonitor';
 import { hookServer } from './HookServer';
+import { StagePromptService } from './StagePromptService';
 
 const execFileAsync = promisify(execFile);
 
@@ -145,14 +146,24 @@ export function writeTaskContext(
   cwd: string,
   prompt: string,
   meta?: { issueNumbers: number[]; gitRemote?: string },
+  stageMeta?: { taskId: string; currentStage: string },
 ): void {
   const claudeDir = path.join(cwd, '.claude');
   const contextPath = path.join(claudeDir, 'task-context.json');
 
+  // Build stage context if available
+  let stageContext = '';
+  if (stageMeta) {
+    const stage = stageMeta.currentStage as import('@shared/types').TaskStage;
+    const stagePrompt = StagePromptService.getPrompt(cwd, stage);
+    const templated = StagePromptService.template(stagePrompt, stageMeta.taskId);
+    stageContext = `\n\n## Stage Instructions\n${templated}`;
+  }
+
   const payload: Record<string, unknown> = {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: prompt,
+      additionalContext: prompt + stageContext,
     },
   };
   if (meta) {

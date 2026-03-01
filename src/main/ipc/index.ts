@@ -4,6 +4,8 @@ import { registerWorktreeIpc } from './worktreeIpc';
 import { registerPtyIpc } from './ptyIpc';
 import { registerGitIpc } from './gitIpc';
 import { registerGithubIpc } from './githubIpc';
+import { registerStagePromptIpc } from './stagePromptIpc';
+import { registerTranscriptIpc } from './transcriptIpc';
 
 export function registerAllIpc(): void {
   registerAppIpc();
@@ -12,4 +14,6 @@ export function registerAllIpc(): void {
   registerPtyIpc();
   registerGitIpc();
   registerGithubIpc();
+  registerStagePromptIpc();
+  registerTranscriptIpc();
 }

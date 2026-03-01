@@ -99,8 +99,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ptyHasClaudeSession: (cwd: string) => ipcRenderer.invoke('pty:hasClaudeSession', cwd),
 
   // Task context for SessionStart hook
-  ptyWriteTaskContext: (args: { cwd: string; prompt: string }) =>
-    ipcRenderer.invoke('pty:writeTaskContext', args),
+  ptyWriteTaskContext: (args: {
+    cwd: string;
+    prompt: string;
+    meta?: { issueNumbers: number[]; gitRemote?: string };
+    stageMeta?: { taskId: string; currentStage: string };
+  }) => ipcRenderer.invoke('pty:writeTaskContext', args),
 
   // App lifecycle
   onBeforeQuit: (callback: () => void) => {
@@ -124,6 +128,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('app:toast', handler);
     };
   },
+  onTaskStageChanged: (
+    callback: (data: { taskId: string; stage: string; projectId?: string }) => void,
+  ) => {
+    const handler = (
+      _event: unknown,
+      data: { taskId: string; stage: string; projectId?: string },
+    ) => callback(data);
+    ipcRenderer.on('app:taskStageChanged', handler);
+    return () => {
+      ipcRenderer.removeListener('app:taskStageChanged', handler);
+    };
+  },
 
   // Settings
   setDesktopNotification: (opts: { enabled: boolean }) =>
@@ -143,6 +159,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('github:post-branch-comment', { cwd, issueNumber, branch }),
   githubLinkBranch: (cwd: string, issueNumber: number, branch: string) =>
     ipcRenderer.invoke('github:link-branch', { cwd, issueNumber, branch }),
+
+  // Stage prompts
+  stagePromptGet: (args: { projectPath: string; stage: string }) =>
+    ipcRenderer.invoke('stage-prompt:get', args),
+  stagePromptSave: (args: { projectPath: string; stage: string; content: string }) =>
+    ipcRenderer.invoke('stage-prompt:save', args),
+  stagePromptDelete: (args: { projectPath: string; stage: string }) =>
+    ipcRenderer.invoke('stage-prompt:delete', args),
+  stagePromptInject: (args: { taskId: string; stage: string; projectPath: string }) =>
+    ipcRenderer.invoke('stage-prompt:inject', args),
+
+  // Transcripts
+  transcriptGetSessions: (cwd: string) => ipcRenderer.invoke('transcript:getSessions', cwd),
+  transcriptRead: (args: { jsonlPath: string; limit?: number }) =>
+    ipcRenderer.invoke('transcript:read', args),
+  transcriptGetLatest: (args: { cwd: string; limit?: number }) =>
+    ipcRenderer.invoke('transcript:getLatest', args),
+  transcriptGetSessionPath: (args: { cwd: string; sessionId: string }) =>
+    ipcRenderer.invoke('transcript:getSessionPath', args),
 
   // Git detection
   detectGit: (folderPath: string) => ipcRenderer.invoke('app:detectGit', folderPath),

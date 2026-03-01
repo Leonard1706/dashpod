@@ -170,6 +170,15 @@ export function App() {
     });
   }, []);
 
+  // Reload tasks when agent auto-promotes stage via hook
+  useEffect(() => {
+    return window.electronAPI.onTaskStageChanged((data) => {
+      if (data.projectId) {
+        loadTasksForProject(data.projectId);
+      }
+    });
+  }, []);
+
   // Activity monitor — subscribe first, then query to avoid race
   useEffect(() => {
     const prevActivity: Record<string, 'busy' | 'idle' | 'waiting'> = {};
@@ -687,6 +696,7 @@ export function App() {
       useWorktree,
       autoApprove,
       linkedIssues: linkedIssueNumbers,
+      stage: 'backlog' as TaskStage,
     });
 
     if (saveResp.success && saveResp.data) {
@@ -710,6 +720,7 @@ export function App() {
             issueNumbers: linkedIssues.map((i) => i.number),
             gitRemote: targetProject.gitRemote ?? undefined,
           },
+          stageMeta: { taskId, currentStage: 'backlog' },
         });
       }
 
@@ -872,16 +883,44 @@ export function App() {
     }
   }
 
-  function handleBoardCardClick(taskId: string) {
-    // Find which project owns this task
-    for (const [projectId, projectTasks] of Object.entries(tasksByProject)) {
+  async function handleUpdateStage(taskId: string, stage: TaskStage) {
+    // Find the task and its project
+    let projectId: string | null = null;
+    let taskPath: string | null = null;
+    for (const [pid, projectTasks] of Object.entries(tasksByProject)) {
       const task = projectTasks.find((t) => t.id === taskId);
       if (task) {
-        setActiveProjectId(projectId);
-        setActiveTaskId(taskId);
-        return;
+        projectId = pid;
+        taskPath = task.path;
+        break;
       }
     }
+    if (!projectId) return;
+
+    // Optimistic update
+    setTasksByProject((prev) => {
+      const projectTasks = prev[projectId!];
+      if (!projectTasks) return prev;
+      return {
+        ...prev,
+        [projectId!]: projectTasks.map((t) => (t.id === taskId ? { ...t, stage } : t)),
+      };
+    });
+
+    await window.electronAPI.updateTaskStage({ id: taskId, stage, stageOrder: 0 });
+
+    // Inject stage prompt into PTY
+    if (taskPath) {
+      window.electronAPI.stagePromptInject({ taskId, stage, projectPath: taskPath });
+    }
+
+    if (projectId) {
+      await loadTasksForProject(projectId);
+    }
+  }
+
+  function handleBoardCardClick(taskId: string) {
+    setActiveTaskId(taskId);
   }
 
   // ── Git Handlers ─────────────────────────────────────────
@@ -1048,6 +1087,7 @@ export function App() {
           {activeProject && !activeTaskId ? (
             <BoardView
               projectName={activeProject.name}
+              project={activeProject}
               tasks={activeProjectTasks}
               taskActivity={taskActivity}
               activityChangedAt={activityChangedAt}
@@ -1057,6 +1097,9 @@ export function App() {
                 setTaskModalProjectId(activeProjectId);
                 setShowTaskModal(true);
               }}
+              onArchiveTask={handleArchiveTask}
+              onDeleteTask={handleDeleteTask}
+              onUpdateStage={handleUpdateStage}
             />
           ) : (
             <ShellDrawerWrapper
@@ -1090,6 +1133,7 @@ export function App() {
                 onSelectTask={setActiveTaskId}
                 onEnableRemoteControl={(taskId) => setRemoteControlModalPtyId(taskId)}
                 onBackToBoard={handleBackToBoard}
+                onUpdateStage={handleUpdateStage}
               />
             </ShellDrawerWrapper>
           )}

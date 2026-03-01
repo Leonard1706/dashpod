@@ -4,6 +4,10 @@ import { eq } from 'drizzle-orm';
 import { activityMonitor } from './ActivityMonitor';
 import { getDb } from '../db/client';
 import { tasks } from '../db/schema';
+import { TASK_STAGES } from '@shared/types';
+import type { TaskStage } from '@shared/types';
+import { StagePromptService } from './StagePromptService';
+import { writePty } from './ptyManager';
 
 class HookServerImpl {
   private server: http.Server | null = null;
@@ -87,6 +91,55 @@ class HookServerImpl {
             activityMonitor.setBusy(ptyId);
             res.writeHead(200);
             res.end('ok');
+            return;
+          }
+          if (url.pathname === '/hook/stage') {
+            const stage = url.searchParams.get('stage') as TaskStage | null;
+            const validStages = TASK_STAGES.map((s) => s.key);
+            if (!stage || !validStages.includes(stage)) {
+              res.writeHead(400);
+              res.end(`Invalid stage. Valid: ${validStages.join(', ')}`);
+              return;
+            }
+            console.error(`[HookServer] Stage hook fired for ptyId=${ptyId} stage=${stage}`);
+            try {
+              const db = getDb();
+              db.update(tasks)
+                .set({ stage, updatedAt: new Date().toISOString() })
+                .where(eq(tasks.id, ptyId))
+                .run();
+              // Look up the task's projectId and path to broadcast + inject prompt
+              const task = db
+                .select({ projectId: tasks.projectId, path: tasks.path })
+                .from(tasks)
+                .where(eq(tasks.id, ptyId))
+                .get();
+              // Broadcast to renderer so the board updates live
+              const win = BrowserWindow.getAllWindows()[0];
+              if (win && !win.isDestroyed()) {
+                win.webContents.send('app:taskStageChanged', {
+                  taskId: ptyId,
+                  stage,
+                  projectId: task?.projectId,
+                });
+              }
+              // Inject the new stage's prompt into the PTY
+              if (task?.path) {
+                try {
+                  const prompt = StagePromptService.getPrompt(task.path, stage);
+                  const templated = StagePromptService.template(prompt, ptyId);
+                  writePty(ptyId, templated + '\r');
+                } catch (promptErr) {
+                  console.error('[HookServer] Stage prompt injection failed:', promptErr);
+                }
+              }
+              res.writeHead(200);
+              res.end('ok');
+            } catch (err) {
+              console.error('[HookServer] Stage update failed:', err);
+              res.writeHead(500);
+              res.end('error');
+            }
             return;
           }
         }

@@ -1,16 +1,11 @@
-export type TaskStage =
-  | 'planning'
-  | 'needs_clarification'
-  | 'implementing'
-  | 'reviewing'
-  | 'deployed';
+export type TaskStage = 'backlog' | 'planning' | 'implementing' | 'review' | 'done';
 
 export const TASK_STAGES: { key: TaskStage; label: string }[] = [
+  { key: 'backlog', label: 'Backlog' },
   { key: 'planning', label: 'Planning' },
-  { key: 'needs_clarification', label: 'Needs Clarification' },
   { key: 'implementing', label: 'Implementing' },
-  { key: 'reviewing', label: 'Reviewing' },
-  { key: 'deployed', label: 'Deployed' },
+  { key: 'review', label: 'Review' },
+  { key: 'done', label: 'Done' },
 ];
 
 export interface Project {
@@ -211,6 +206,24 @@ export interface GithubIssue {
   body: string;
   url: string;
   assignees?: string[];
+}
+
+// ── Transcript Types ────────────────────────────────────────
+
+export interface TranscriptMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+  toolUse?: string[];
+  isThinking?: boolean;
+}
+
+export interface SessionEntry {
+  sessionId: string;
+  summary: string;
+  messageCount: number;
+  firstPrompt: string;
+  modified: string;
 }
 
 // ── Remote Control Types ────────────────────────────────────

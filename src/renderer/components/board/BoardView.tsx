@@ -2,29 +2,44 @@ import React, { useMemo, useCallback, useEffect, useState } from 'react';
 import { Terminal, Plus } from 'lucide-react';
 import { BoardHeader } from './BoardHeader';
 import { BoardColumn } from './BoardColumn';
+import { StageConfigPopover } from './StageConfigPopover';
 import { useBoardDnd } from './useBoardDnd';
 import { TASK_STAGES } from '../../../shared/types';
-import type { Task, TaskStage } from '../../../shared/types';
+import type { Task, TaskStage, Project } from '../../../shared/types';
 
 interface BoardViewProps {
   projectName: string;
+  project: Project | null;
   tasks: Task[];
   taskActivity: Record<string, 'busy' | 'idle' | 'waiting'>;
   activityChangedAt: Record<string, number>;
   onMoveTask: (taskId: string, stage: TaskStage, index: number) => void;
   onCardClick: (taskId: string) => void;
   onNewTask: () => void;
+  onArchiveTask: (taskId: string) => void;
+  onDeleteTask: (taskId: string) => void;
+  onUpdateStage: (taskId: string, stage: TaskStage) => void;
 }
 
 export function BoardView({
   projectName,
+  project,
   tasks,
   taskActivity,
   activityChangedAt,
   onMoveTask,
   onCardClick,
   onNewTask,
+  onArchiveTask,
+  onDeleteTask,
+  onUpdateStage,
 }: BoardViewProps) {
+  const [configStage, setConfigStage] = useState<{
+    stage: TaskStage;
+    label: string;
+    rect: DOMRect;
+  } | null>(null);
+
   // Re-render every 60s so relative timestamps stay fresh
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -34,18 +49,18 @@ export function BoardView({
 
   const tasksByStage = useMemo(() => {
     const map: Record<TaskStage, Task[]> = {
+      backlog: [],
       planning: [],
-      needs_clarification: [],
       implementing: [],
-      reviewing: [],
-      deployed: [],
+      review: [],
+      done: [],
     };
     for (const task of tasks) {
-      const stage = task.stage || 'planning';
+      const stage = task.stage || 'backlog';
       if (map[stage]) {
         map[stage].push(task);
       } else {
-        map.planning.push(task);
+        map.backlog.push(task);
       }
     }
     // Sort each column by stageOrder
@@ -61,6 +76,11 @@ export function BoardView({
     },
     [onMoveTask],
   );
+
+  const handleConfigureStage = useCallback((stage: TaskStage, rect: DOMRect) => {
+    const stageInfo = TASK_STAGES.find((s) => s.key === stage);
+    setConfigStage({ stage, label: stageInfo?.label ?? stage, rect });
+  }, []);
 
   const { drag, handleDragStart, handleDragOver, handleColumnDragOver, handleDrop, handleDragEnd } =
     useBoardDnd(handleMove);
@@ -112,10 +132,22 @@ export function BoardView({
               onDragOverColumn={(e) => handleColumnDragOver(e, key)}
               onDrop={(e, index) => handleDrop(e, key, index)}
               onCardClick={onCardClick}
+              onConfigureStage={project?.path ? handleConfigureStage : undefined}
             />
           ))}
         </div>
       </div>
+
+      {/* Stage config popover */}
+      {configStage && project?.path && (
+        <StageConfigPopover
+          stage={configStage.stage}
+          label={configStage.label}
+          projectPath={project.path}
+          anchorRect={configStage.rect}
+          onClose={() => setConfigStage(null)}
+        />
+      )}
     </div>
   );
 }
