@@ -179,6 +179,15 @@ export function App() {
     });
   }, []);
 
+  // Update task summary when agent writes via hook
+  useEffect(() => {
+    return window.electronAPI.onTaskSummaryChanged((data) => {
+      if (data.projectId) {
+        loadTasksForProject(data.projectId);
+      }
+    });
+  }, []);
+
   // Activity monitor — subscribe first, then query to avoid race
   useEffect(() => {
     const prevActivity: Record<string, 'busy' | 'idle' | 'waiting'> = {};
@@ -752,6 +761,16 @@ export function App() {
     }
   }
 
+  async function handleImportIssues(issues: GithubIssue[]) {
+    if (!activeProjectId) return;
+    const targetProject = projects.find((p) => p.id === activeProjectId);
+    if (!targetProject) return;
+
+    for (const issue of issues) {
+      await handleCreateTask(issue.title, true, false, undefined, [issue]);
+    }
+  }
+
   function handleDeleteTask(id: string) {
     // Find task across all projects
     for (const tasks of Object.values(tasksByProject)) {
@@ -1100,6 +1119,7 @@ export function App() {
               onArchiveTask={handleArchiveTask}
               onDeleteTask={handleDeleteTask}
               onUpdateStage={handleUpdateStage}
+              onImportIssues={handleImportIssues}
             />
           ) : (
             <ShellDrawerWrapper

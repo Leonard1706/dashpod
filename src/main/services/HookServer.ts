@@ -142,6 +142,45 @@ class HookServerImpl {
             }
             return;
           }
+          if (url.pathname === '/hook/summary') {
+            const text = url.searchParams.get('text');
+            if (!text) {
+              res.writeHead(400);
+              res.end('Missing text parameter');
+              return;
+            }
+            const summary = decodeURIComponent(text).slice(0, 1000);
+            console.error(
+              `[HookServer] Summary hook fired for ptyId=${ptyId} text="${summary.slice(0, 50)}..."`,
+            );
+            try {
+              const db = getDb();
+              db.update(tasks)
+                .set({ summary, updatedAt: new Date().toISOString() })
+                .where(eq(tasks.id, ptyId))
+                .run();
+              const task = db
+                .select({ projectId: tasks.projectId })
+                .from(tasks)
+                .where(eq(tasks.id, ptyId))
+                .get();
+              const win = BrowserWindow.getAllWindows()[0];
+              if (win && !win.isDestroyed()) {
+                win.webContents.send('app:taskSummaryChanged', {
+                  taskId: ptyId,
+                  summary,
+                  projectId: task?.projectId,
+                });
+              }
+              res.writeHead(200);
+              res.end('ok');
+            } catch (err) {
+              console.error('[HookServer] Summary update failed:', err);
+              res.writeHead(500);
+              res.end('error');
+            }
+            return;
+          }
         }
 
         // Notification hook — receives JSON on stdin with:

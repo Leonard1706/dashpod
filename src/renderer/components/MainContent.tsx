@@ -1,15 +1,6 @@
-import React, { useState, useCallback } from 'react';
+import React from 'react';
 import { TerminalPane } from './TerminalPane';
-import {
-  Terminal,
-  FolderOpen,
-  GitBranch,
-  Globe,
-  ChevronLeft,
-  ChevronRight,
-  Send,
-  Play,
-} from 'lucide-react';
+import { Terminal, FolderOpen, GitBranch, Globe, ChevronLeft, Play } from 'lucide-react';
 import { TASK_STAGES } from '../../shared/types';
 import type { Project, Task, TaskStage, RemoteControlState } from '../../shared/types';
 
@@ -50,28 +41,6 @@ export function MainContent({
   onBackToBoard,
   onUpdateStage,
 }: MainContentProps) {
-  const [feedback, setFeedback] = useState('');
-
-  const handleSendFeedback = useCallback(() => {
-    if (!feedback.trim() || !activeTask) return;
-    window.electronAPI.ptyInput({ id: activeTask.id, data: feedback + '\r' });
-    setFeedback('');
-  }, [feedback, activeTask]);
-
-  const handleSendAndPromote = useCallback(() => {
-    if (!activeTask) return;
-    if (feedback.trim()) {
-      window.electronAPI.ptyInput({ id: activeTask.id, data: feedback + '\r' });
-      setFeedback('');
-    }
-    const stageKeys = TASK_STAGES.map((s) => s.key);
-    const idx = stageKeys.indexOf(activeTask.stage);
-    const nextStage = idx < stageKeys.length - 1 ? stageKeys[idx + 1] : null;
-    if (nextStage && onUpdateStage) {
-      onUpdateStage(activeTask.id, nextStage);
-    }
-  }, [feedback, activeTask, onUpdateStage]);
-
   if (!activeProject) {
     return (
       <div className="h-full flex items-center justify-center bg-background">
@@ -116,9 +85,7 @@ export function MainContent({
   // Backlog gate
   const isBacklog = activeTask.stage === 'backlog';
 
-  const stageKeys = TASK_STAGES.map((s) => s.key);
-  const stageIdx = stageKeys.indexOf(activeTask.stage);
-  const nextStage = stageIdx < stageKeys.length - 1 ? stageKeys[stageIdx + 1] : null;
+  const stageIdx = TASK_STAGES.findIndex((s) => s.key === activeTask.stage);
   const stageLabel = TASK_STAGES[stageIdx]?.label ?? activeTask.stage;
 
   const backButton = onBackToBoard ? (
@@ -184,17 +151,11 @@ export function MainContent({
         <>
           {backButton}
 
-          {/* Stage pill */}
-          {activeTask.stage && onUpdateStage && (
-            <button
-              onClick={() => nextStage && onUpdateStage(activeTask.id, nextStage)}
-              disabled={!nextStage}
-              className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium hover:bg-primary/20 transition-colors disabled:opacity-60 disabled:pointer-events-none"
-              title={nextStage ? `Promote to ${TASK_STAGES[stageIdx + 1]?.label}` : 'Final stage'}
-            >
-              <span>{stageLabel}</span>
-              {nextStage && <ChevronRight size={10} strokeWidth={2} />}
-            </button>
+          {/* Stage badge (read-only) */}
+          {activeTask.stage && (
+            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium">
+              {stageLabel}
+            </span>
           )}
 
           <div className="flex items-center gap-2">
@@ -287,46 +248,6 @@ export function MainContent({
           cwd={activeTask.path}
           autoApprove={activeTask.autoApprove}
         />
-      </div>
-      {/* Persistent feedback bar */}
-      <div className="flex-shrink-0 border-t border-border/60 px-3 py-2 bg-[hsl(var(--surface-0))]">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            placeholder="Send feedback to agent..."
-            className="flex-1 h-[30px] rounded-md border border-border/60 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-primary/40"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                if (e.metaKey && nextStage) {
-                  handleSendAndPromote();
-                } else {
-                  handleSendFeedback();
-                }
-              }
-            }}
-          />
-          <button
-            onClick={handleSendFeedback}
-            disabled={!feedback.trim()}
-            className="flex items-center gap-1 px-2.5 h-[30px] rounded-md bg-primary/10 text-primary text-[11px] font-medium hover:bg-primary/20 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <Send size={11} strokeWidth={1.8} />
-            Send
-          </button>
-          {nextStage && (
-            <button
-              onClick={handleSendAndPromote}
-              className="flex items-center gap-1 px-2.5 h-[30px] rounded-md bg-primary text-[hsl(var(--background))] text-[11px] font-medium hover:bg-primary/90 transition-colors"
-              title={`${feedback.trim() ? 'Send & ' : ''}Promote to ${TASK_STAGES[stageIdx + 1]?.label}`}
-            >
-              <ChevronRight size={12} strokeWidth={2} />
-              {TASK_STAGES[stageIdx + 1]?.label}
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );

@@ -140,6 +140,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('app:taskStageChanged', handler);
     };
   },
+  onTaskSummaryChanged: (
+    callback: (data: { taskId: string; summary: string; projectId?: string }) => void,
+  ) => {
+    const handler = (
+      _event: unknown,
+      data: { taskId: string; summary: string; projectId?: string },
+    ) => callback(data);
+    ipcRenderer.on('app:taskSummaryChanged', handler);
+    return () => {
+      ipcRenderer.removeListener('app:taskSummaryChanged', handler);
+    };
+  },
 
   // Settings
   setDesktopNotification: (opts: { enabled: boolean }) =>

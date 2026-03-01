@@ -233,6 +233,7 @@ export class DatabaseService {
       linkedIssues,
       stage: (row.stage as TaskStage) ?? 'planning',
       stageOrder: row.stageOrder ?? 0,
+      summary: row.summary ?? null,
       archivedAt: row.archivedAt,
       createdAt: row.createdAt ?? '',
       updatedAt: row.updatedAt ?? '',

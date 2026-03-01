@@ -13,10 +13,18 @@ function formatRelativeTime(timestamp: number): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+function issueUrl(gitRemote: string, issueNumber: number): string | null {
+  // "https://github.com/owner/repo.git" → "https://github.com/owner/repo/issues/1"
+  const match = gitRemote.match(/github\.com[/:]([^/]+\/[^/.]+)/);
+  if (!match) return null;
+  return `https://github.com/${match[1]}/issues/${issueNumber}`;
+}
+
 interface BoardCardProps {
   task: Task;
   activity?: 'busy' | 'idle' | 'waiting';
   activityChangedAt?: number;
+  gitRemote?: string | null;
   isDragging: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
@@ -28,6 +36,7 @@ export function BoardCard({
   task,
   activity,
   activityChangedAt,
+  gitRemote,
   isDragging,
   onDragStart,
   onDragEnd,
@@ -73,15 +82,40 @@ export function BoardCard({
         </div>
         {task.linkedIssues && task.linkedIssues.length > 0 && (
           <div className="flex items-center gap-1 mt-1.5">
-            {task.linkedIssues.map((num) => (
-              <span
-                key={num}
-                className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium"
-              >
-                #{num}
-              </span>
-            ))}
+            {task.linkedIssues.map((num) => {
+              const url = gitRemote ? issueUrl(gitRemote, num) : null;
+              if (url) {
+                return (
+                  <a
+                    key={num}
+                    href={url}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      window.electronAPI.openExternal(url);
+                    }}
+                    className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium hover:bg-primary/20 transition-colors"
+                    title={`Open issue #${num} on GitHub`}
+                  >
+                    #{num}
+                  </a>
+                );
+              }
+              return (
+                <span
+                  key={num}
+                  className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium"
+                >
+                  #{num}
+                </span>
+              );
+            })}
           </div>
+        )}
+        {task.summary && (
+          <p className="text-[11px] text-muted-foreground/50 mt-1.5 whitespace-pre-wrap">
+            {task.summary}
+          </p>
         )}
       </div>
       <div className="flex items-center gap-2 px-3 py-2 border-t border-border/40">

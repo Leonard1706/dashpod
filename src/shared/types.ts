@@ -31,6 +31,7 @@ export interface Task {
   linkedIssues: number[] | null;
   stage: TaskStage;
   stageOrder: number;
+  summary: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

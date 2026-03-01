@@ -3,9 +3,10 @@ import { Terminal, Plus } from 'lucide-react';
 import { BoardHeader } from './BoardHeader';
 import { BoardColumn } from './BoardColumn';
 import { StageConfigPopover } from './StageConfigPopover';
+import { ImportIssuesModal } from './ImportIssuesModal';
 import { useBoardDnd } from './useBoardDnd';
 import { TASK_STAGES } from '../../../shared/types';
-import type { Task, TaskStage, Project } from '../../../shared/types';
+import type { Task, TaskStage, Project, GithubIssue } from '../../../shared/types';
 
 interface BoardViewProps {
   projectName: string;
@@ -19,6 +20,7 @@ interface BoardViewProps {
   onArchiveTask: (taskId: string) => void;
   onDeleteTask: (taskId: string) => void;
   onUpdateStage: (taskId: string, stage: TaskStage) => void;
+  onImportIssues?: (issues: GithubIssue[]) => void;
 }
 
 export function BoardView({
@@ -32,8 +34,29 @@ export function BoardView({
   onNewTask,
   onArchiveTask,
   onDeleteTask,
-  onUpdateStage,
+  onImportIssues,
 }: BoardViewProps) {
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [ghAvailable, setGhAvailable] = useState(false);
+
+  useEffect(() => {
+    window.electronAPI.githubCheckAvailable().then((resp) => {
+      if (resp.success) setGhAvailable(resp.data ?? false);
+    });
+  }, []);
+
+  const existingLinkedIssues = useMemo(() => {
+    const set = new Set<number>();
+    for (const task of tasks) {
+      if (task.linkedIssues) {
+        for (const num of task.linkedIssues) {
+          set.add(num);
+        }
+      }
+    }
+    return set;
+  }, [tasks]);
+
   const [configStage, setConfigStage] = useState<{
     stage: TaskStage;
     label: string;
@@ -88,7 +111,15 @@ export function BoardView({
   if (tasks.length === 0) {
     return (
       <div className="h-full flex flex-col bg-background">
-        <BoardHeader projectName={projectName} onNewTask={onNewTask} />
+        <BoardHeader
+          projectName={projectName}
+          onNewTask={onNewTask}
+          onImportIssues={
+            ghAvailable && onImportIssues && project?.path
+              ? () => setShowImportModal(true)
+              : undefined
+          }
+        />
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center animate-fade-in">
             <div className="w-14 h-14 rounded-2xl bg-accent/60 flex items-center justify-center mx-auto mb-4">
@@ -113,7 +144,15 @@ export function BoardView({
 
   return (
     <div className="h-full flex flex-col bg-background">
-      <BoardHeader projectName={projectName} onNewTask={onNewTask} />
+      <BoardHeader
+        projectName={projectName}
+        onNewTask={onNewTask}
+        onImportIssues={
+          ghAvailable && onImportIssues && project?.path
+            ? () => setShowImportModal(true)
+            : undefined
+        }
+      />
       <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
         <div className="flex gap-3 h-full">
           {TASK_STAGES.map(({ key, label }) => (
@@ -124,6 +163,7 @@ export function BoardView({
               tasks={tasksByStage[key]}
               taskActivity={taskActivity}
               activityChangedAt={activityChangedAt}
+              gitRemote={project?.gitRemote}
               dragTaskId={drag.taskId}
               isDropTarget={drag.taskId !== null && drag.overColumn === key}
               onDragStart={handleDragStart}
@@ -146,6 +186,19 @@ export function BoardView({
           projectPath={project.path}
           anchorRect={configStage.rect}
           onClose={() => setConfigStage(null)}
+        />
+      )}
+
+      {/* Import issues modal */}
+      {showImportModal && project?.path && onImportIssues && (
+        <ImportIssuesModal
+          projectPath={project.path}
+          existingLinkedIssues={existingLinkedIssues}
+          onImport={(issues) => {
+            onImportIssues(issues);
+            setShowImportModal(false);
+          }}
+          onClose={() => setShowImportModal(false)}
         />
       )}
     </div>

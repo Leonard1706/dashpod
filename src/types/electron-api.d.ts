@@ -158,6 +158,9 @@ export interface ElectronAPI {
   onTaskStageChanged: (
     callback: (data: { taskId: string; stage: string; projectId?: string }) => void,
   ) => () => void;
+  onTaskSummaryChanged: (
+    callback: (data: { taskId: string; summary: string; projectId?: string }) => void,
+  ) => () => void;
 
   // Settings
   setDesktopNotification: (opts: { enabled: boolean }) => void;
