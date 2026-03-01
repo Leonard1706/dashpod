@@ -1,5 +1,5 @@
 import React from 'react';
-import { GitBranch } from 'lucide-react';
+import { GitBranch, Github } from 'lucide-react';
 import type { Task } from '../../../shared/types';
 
 function formatRelativeTime(timestamp: number): string {
@@ -94,10 +94,10 @@ export function BoardCard({
                       e.preventDefault();
                       window.electronAPI.openExternal(url);
                     }}
-                    className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium hover:bg-primary/20 transition-colors"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-medium hover:bg-primary/20 transition-colors"
                     title={`Open issue #${num} on GitHub`}
                   >
-                    #{num}
+                    <Github size={9} strokeWidth={2} />#{num}
                   </a>
                 );
               }
