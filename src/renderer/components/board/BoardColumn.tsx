@@ -7,6 +7,7 @@ interface BoardColumnProps {
   label: string;
   tasks: Task[];
   taskActivity: Record<string, 'busy' | 'idle' | 'waiting'>;
+  activityChangedAt: Record<string, number>;
   dragTaskId: string | null;
   isDropTarget: boolean;
   onDragStart: (e: React.DragEvent, taskId: string) => void;
@@ -22,6 +23,7 @@ export function BoardColumn({
   label,
   tasks,
   taskActivity,
+  activityChangedAt,
   dragTaskId,
   isDropTarget,
   onDragStart,
@@ -60,6 +62,7 @@ export function BoardColumn({
             <BoardCard
               task={task}
               activity={taskActivity[task.id]}
+              activityChangedAt={activityChangedAt[task.id]}
               isDragging={dragTaskId === task.id}
               onDragStart={(e) => onDragStart(e, task.id)}
               onDragEnd={onDragEnd}

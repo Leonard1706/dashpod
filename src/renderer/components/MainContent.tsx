@@ -1,6 +1,6 @@
 import React from 'react';
 import { TerminalPane } from './TerminalPane';
-import { Terminal, FolderOpen, GitBranch, Globe, List, LayoutGrid } from 'lucide-react';
+import { Terminal, FolderOpen, GitBranch, Globe, ChevronLeft } from 'lucide-react';
 import type { Project, Task, RemoteControlState } from '../../shared/types';
 
 /** Convert a git remote URL (SSH or HTTPS) to a GitHub issues base URL */
@@ -25,8 +25,7 @@ interface MainContentProps {
   remoteControlStates?: Record<string, RemoteControlState>;
   onSelectTask?: (id: string) => void;
   onEnableRemoteControl?: (taskId: string) => void;
-  viewMode?: 'list' | 'board';
-  onViewModeChange?: (mode: 'list' | 'board') => void;
+  onBackToBoard?: () => void;
 }
 
 export function MainContent({
@@ -39,8 +38,7 @@ export function MainContent({
   remoteControlStates = {},
   onSelectTask,
   onEnableRemoteControl,
-  viewMode = 'list',
-  onViewModeChange,
+  onBackToBoard,
 }: MainContentProps) {
   if (!activeProject) {
     return (
@@ -83,6 +81,16 @@ export function MainContent({
     );
   }
 
+  const backButton = onBackToBoard ? (
+    <button
+      onClick={onBackToBoard}
+      className="flex items-center gap-0.5 px-1.5 h-[28px] rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors -ml-1"
+    >
+      <ChevronLeft size={14} strokeWidth={1.8} />
+      <span>Board</span>
+    </button>
+  ) : null;
+
   const taskHeader = (
     <div
       className="flex items-center gap-3 px-4 h-10 flex-shrink-0 border-b border-border/60"
@@ -90,6 +98,7 @@ export function MainContent({
     >
       {sidebarCollapsed && tasks.length > 0 ? (
         <>
+          {backButton}
           <div className="flex items-center gap-0.5 overflow-x-auto scrollbar-none flex-1 min-w-0">
             {tasks.map((task, i) => (
               <button
@@ -133,6 +142,7 @@ export function MainContent({
         </>
       ) : (
         <>
+          {backButton}
           <div className="flex items-center gap-2">
             <div className="w-[7px] h-[7px] rounded-full bg-[hsl(var(--git-added))] status-pulse" />
             <span className="text-[13px] font-medium text-foreground">{activeTask.name}</span>
@@ -178,36 +188,6 @@ export function MainContent({
             >
               <Globe size={14} strokeWidth={1.8} />
             </button>
-          )}
-          {onViewModeChange && (
-            <div
-              className={`flex items-center gap-0.5 rounded-md border border-border/60 p-0.5 ${
-                taskActivity[activeTask.id] ? '' : 'ml-auto'
-              }`}
-            >
-              <button
-                onClick={() => onViewModeChange('list')}
-                className={`p-1 rounded transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground/50 hover:text-foreground'
-                }`}
-                title="List view"
-              >
-                <List size={14} strokeWidth={1.8} />
-              </button>
-              <button
-                onClick={() => onViewModeChange('board')}
-                className={`p-1 rounded transition-colors ${
-                  viewMode === 'board'
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground/50 hover:text-foreground'
-                }`}
-                title="Board view"
-              >
-                <LayoutGrid size={14} strokeWidth={1.8} />
-              </button>
-            </div>
           )}
         </>
       )}

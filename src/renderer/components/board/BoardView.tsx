@@ -1,4 +1,5 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useEffect, useState } from 'react';
+import { Terminal, Plus } from 'lucide-react';
 import { BoardHeader } from './BoardHeader';
 import { BoardColumn } from './BoardColumn';
 import { useBoardDnd } from './useBoardDnd';
@@ -9,21 +10,28 @@ interface BoardViewProps {
   projectName: string;
   tasks: Task[];
   taskActivity: Record<string, 'busy' | 'idle' | 'waiting'>;
-  viewMode: 'list' | 'board';
-  onViewModeChange: (mode: 'list' | 'board') => void;
+  activityChangedAt: Record<string, number>;
   onMoveTask: (taskId: string, stage: TaskStage, index: number) => void;
   onCardClick: (taskId: string) => void;
+  onNewTask: () => void;
 }
 
 export function BoardView({
   projectName,
   tasks,
   taskActivity,
-  viewMode,
-  onViewModeChange,
+  activityChangedAt,
   onMoveTask,
   onCardClick,
+  onNewTask,
 }: BoardViewProps) {
+  // Re-render every 60s so relative timestamps stay fresh
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const interval = setInterval(() => setTick((t) => t + 1), 60_000);
+    return () => clearInterval(interval);
+  }, []);
+
   const tasksByStage = useMemo(() => {
     const map: Record<TaskStage, Task[]> = {
       planning: [],
@@ -57,13 +65,35 @@ export function BoardView({
   const { drag, handleDragStart, handleDragOver, handleColumnDragOver, handleDrop, handleDragEnd } =
     useBoardDnd(handleMove);
 
+  if (tasks.length === 0) {
+    return (
+      <div className="h-full flex flex-col bg-background">
+        <BoardHeader projectName={projectName} onNewTask={onNewTask} />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center animate-fade-in">
+            <div className="w-14 h-14 rounded-2xl bg-accent/60 flex items-center justify-center mx-auto mb-4">
+              <Terminal size={22} className="text-muted-foreground/40" strokeWidth={1.5} />
+            </div>
+            <h2 className="text-[15px] font-semibold text-foreground/80 mb-1.5">No tasks yet</h2>
+            <p className="text-[13px] text-muted-foreground/60 mb-4">
+              Create a task to start a Claude session
+            </p>
+            <button
+              onClick={onNewTask}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[13px] font-medium hover:bg-primary/20 transition-colors"
+            >
+              <Plus size={14} strokeWidth={1.8} />
+              New Task
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col bg-background">
-      <BoardHeader
-        projectName={projectName}
-        viewMode={viewMode}
-        onViewModeChange={onViewModeChange}
-      />
+      <BoardHeader projectName={projectName} onNewTask={onNewTask} />
       <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
         <div className="flex gap-3 h-full">
           {TASK_STAGES.map(({ key, label }) => (
@@ -73,6 +103,7 @@ export function BoardView({
               label={label}
               tasks={tasksByStage[key]}
               taskActivity={taskActivity}
+              activityChangedAt={activityChangedAt}
               dragTaskId={drag.taskId}
               isDropTarget={drag.taskId !== null && drag.overColumn === key}
               onDragStart={handleDragStart}

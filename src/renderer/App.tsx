@@ -44,9 +44,7 @@ export function App() {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(() =>
     localStorage.getItem('activeTaskId'),
   );
-  const [viewMode, setViewMode] = useState<'list' | 'board'>(() => {
-    return (localStorage.getItem('viewMode') as 'list' | 'board') || 'list';
-  });
+  const [activityChangedAt, setActivityChangedAt] = useState<Record<string, number>>({});
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskModalProjectId, setTaskModalProjectId] = useState<string | null>(null);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
@@ -210,15 +208,31 @@ export function App() {
       Object.assign(prevActivity, newActivity);
 
       setTaskActivity(newActivity);
+
+      // Track when activity state changes for each task
+      const now = Date.now();
+      setActivityChangedAt((prev) => {
+        const next = { ...prev };
+        for (const [id, state] of Object.entries(newActivity)) {
+          if (prevActivity[id] !== state) {
+            next[id] = now;
+          }
+        }
+        return next;
+      });
     });
 
     window.electronAPI.ptyGetAllActivity().then((resp) => {
       if (resp.success && resp.data) {
         Object.assign(prevActivity, resp.data);
+        const now = Date.now();
+        const timestamps: Record<string, number> = {};
         for (const [id, state] of Object.entries(resp.data)) {
           if (state === 'idle') hasBeenIdle.add(id);
+          timestamps[id] = now;
         }
         setTaskActivity(resp.data);
+        setActivityChangedAt((prev) => ({ ...prev, ...timestamps }));
       }
     });
 
@@ -792,11 +806,10 @@ export function App() {
     }
   }
 
-  // ── View Mode ───────────────────────────────────────────
+  // ── Board Navigation ────────────────────────────────────
 
-  function handleViewModeChange(mode: 'list' | 'board') {
-    setViewMode(mode);
-    localStorage.setItem('viewMode', mode);
+  function handleBackToBoard() {
+    setActiveTaskId(null);
   }
 
   async function handleMoveTask(taskId: string, stage: TaskStage, dropIndex: number) {
@@ -866,7 +879,6 @@ export function App() {
       if (task) {
         setActiveProjectId(projectId);
         setActiveTaskId(taskId);
-        handleViewModeChange('list');
         return;
       }
     }
@@ -1033,15 +1045,18 @@ export function App() {
           className={sidebarAnimating || changesAnimating ? 'panel-transition' : ''}
           minSize={35}
         >
-          {viewMode === 'board' && activeProject ? (
+          {activeProject && !activeTaskId ? (
             <BoardView
               projectName={activeProject.name}
               tasks={activeProjectTasks}
               taskActivity={taskActivity}
-              viewMode={viewMode}
-              onViewModeChange={handleViewModeChange}
+              activityChangedAt={activityChangedAt}
               onMoveTask={handleMoveTask}
               onCardClick={handleBoardCardClick}
+              onNewTask={() => {
+                setTaskModalProjectId(activeProjectId);
+                setShowTaskModal(true);
+              }}
             />
           ) : (
             <ShellDrawerWrapper
@@ -1074,14 +1089,13 @@ export function App() {
                 remoteControlStates={remoteControlStates}
                 onSelectTask={setActiveTaskId}
                 onEnableRemoteControl={(taskId) => setRemoteControlModalPtyId(taskId)}
-                viewMode={viewMode}
-                onViewModeChange={handleViewModeChange}
+                onBackToBoard={handleBackToBoard}
               />
             </ShellDrawerWrapper>
           )}
         </Panel>
 
-        {activeTask && viewMode === 'list' && (
+        {activeTask && (
           <>
             <PanelResizeHandle disabled={changesPanelCollapsed} className="w-[1px] bg-border/40" />
             <Panel
