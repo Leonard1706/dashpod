@@ -21,6 +21,8 @@ interface BoardViewProps {
   onDeleteTask: (taskId: string) => void;
   onUpdateStage: (taskId: string, stage: TaskStage) => void;
   onImportIssues?: (issues: GithubIssue[]) => void;
+  onQuickAddBacklog?: (name: string, description?: string) => void;
+  ghAvailable?: boolean;
 }
 
 export function BoardView({
@@ -35,15 +37,10 @@ export function BoardView({
   onArchiveTask,
   onDeleteTask,
   onImportIssues,
+  onQuickAddBacklog,
+  ghAvailable = false,
 }: BoardViewProps) {
   const [showImportModal, setShowImportModal] = useState(false);
-  const [ghAvailable, setGhAvailable] = useState(false);
-
-  useEffect(() => {
-    window.electronAPI.githubCheckAvailable().then((resp) => {
-      if (resp.success) setGhAvailable(resp.data ?? false);
-    });
-  }, []);
 
   const existingLinkedIssues = useMemo(() => {
     const set = new Set<number>();
@@ -173,6 +170,7 @@ export function BoardView({
               onDrop={(e, index) => handleDrop(e, key, index)}
               onCardClick={onCardClick}
               onConfigureStage={project?.path ? handleConfigureStage : undefined}
+              onQuickAdd={key === 'backlog' ? onQuickAddBacklog : undefined}
             />
           ))}
         </div>

@@ -26,6 +26,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('db:updateTaskStage', args),
   reorderTasksInStage: (updates: { id: string; stageOrder: number }[]) =>
     ipcRenderer.invoke('db:reorderTasksInStage', updates),
+  updateTaskDescription: (args: { id: string; description: string }) =>
+    ipcRenderer.invoke('db:updateTaskDescription', args),
+  updateTaskName: (args: { id: string; name: string }) =>
+    ipcRenderer.invoke('db:updateTaskName', args),
 
   // Database - Conversations
   getConversations: (taskId: string) => ipcRenderer.invoke('db:getConversations', taskId),

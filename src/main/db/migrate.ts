@@ -89,6 +89,18 @@ export function runMigrations(): void {
     /* already exists */
   }
 
+  try {
+    rawDb.exec(`ALTER TABLE tasks ADD COLUMN description TEXT`);
+  } catch {
+    /* already exists */
+  }
+
+  try {
+    rawDb.exec(`ALTER TABLE tasks ADD COLUMN linked_issues_data TEXT`);
+  } catch {
+    /* already exists */
+  }
+
   // Remap old stage values to new ones
   rawDb.exec(`UPDATE tasks SET stage = 'planning' WHERE stage = 'needs_clarification'`);
   rawDb.exec(`UPDATE tasks SET stage = 'done' WHERE stage = 'deployed'`);

@@ -106,6 +106,27 @@ export function registerDbIpc(): void {
     },
   );
 
+  ipcMain.handle(
+    'db:updateTaskDescription',
+    (_event, args: { id: string; description: string }) => {
+      try {
+        DatabaseService.updateTaskDescription(args.id, args.description);
+        return { success: true };
+      } catch (error) {
+        return { success: false, error: String(error) };
+      }
+    },
+  );
+
+  ipcMain.handle('db:updateTaskName', (_event, args: { id: string; name: string }) => {
+    try {
+      DatabaseService.updateTaskName(args.id, args.name);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
   // ── Conversations ────────────────────────────────────────
 
   ipcMain.handle('db:getConversations', (_event, taskId: string) => {

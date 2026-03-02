@@ -74,12 +74,19 @@ export function BoardCard({
     >
       <div className="px-3 py-2.5">
         <p className="text-[13px] font-medium text-foreground truncate">{task.name}</p>
-        <div className="flex items-center gap-1.5 mt-1">
-          <GitBranch size={11} strokeWidth={1.8} className="text-muted-foreground/60" />
-          <span className="text-[11px] font-mono text-muted-foreground/60 truncate">
-            {task.branch}
-          </span>
-        </div>
+        {task.branch && (
+          <div className="flex items-center gap-1.5 mt-1">
+            <GitBranch size={11} strokeWidth={1.8} className="text-muted-foreground/60" />
+            <span className="text-[11px] font-mono text-muted-foreground/60 truncate">
+              {task.branch}
+            </span>
+          </div>
+        )}
+        {task.description && (
+          <p className="text-[11px] text-muted-foreground/50 mt-1 line-clamp-2">
+            {task.description}
+          </p>
+        )}
         {task.linkedIssues && task.linkedIssues.length > 0 && (
           <div className="flex items-center gap-1 mt-1.5">
             {task.linkedIssues.map((num) => {

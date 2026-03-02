@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, GitBranch, Zap, ChevronDown, Loader2, AlertCircle, Search, Github, Check } from 'lucide-react';
+import {
+  X,
+  GitBranch,
+  Zap,
+  ChevronDown,
+  Loader2,
+  AlertCircle,
+  Search,
+  Github,
+  Check,
+} from 'lucide-react';
 import type { BranchInfo, GithubIssue } from '../../shared/types';
 
 interface TaskModalProps {
@@ -11,10 +21,17 @@ interface TaskModalProps {
     autoApprove: boolean,
     baseRef?: string,
     linkedIssues?: GithubIssue[],
+    description?: string,
   ) => void;
+  ghAvailable?: boolean;
 }
 
-export function TaskModal({ projectPath, onClose, onCreate }: TaskModalProps) {
+export function TaskModal({
+  projectPath,
+  onClose,
+  onCreate,
+  ghAvailable: ghAvailableProp,
+}: TaskModalProps) {
   const [name, setName] = useState('');
   const [useWorktree, setUseWorktree] = useState(true);
   const [autoApprove, setAutoApprove] = useState(() => localStorage.getItem('yoloMode') === 'true');
@@ -28,7 +45,7 @@ export function TaskModal({ projectPath, onClose, onCreate }: TaskModalProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   // GitHub issue picker state
-  const [ghAvailable, setGhAvailable] = useState(false);
+  const ghAvailable = ghAvailableProp ?? false;
   const [issueQuery, setIssueQuery] = useState('');
   const [issueResults, setIssueResults] = useState<GithubIssue[]>([]);
   const [issueLoading, setIssueLoading] = useState(false);
@@ -40,15 +57,6 @@ export function TaskModal({ projectPath, onClose, onCreate }: TaskModalProps) {
   const issueDropdownRef = useRef<HTMLDivElement>(null);
   const issueSearchInputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Check gh availability on mount
-  useEffect(() => {
-    window.electronAPI.githubCheckAvailable().then((resp) => {
-      if (resp.success && resp.data) {
-        setGhAvailable(true);
-      }
-    });
-  }, []);
 
   // Fetch branches when worktree is enabled
   useEffect(() => {
@@ -278,9 +286,7 @@ export function TaskModal({ projectPath, onClose, onCreate }: TaskModalProps) {
                         setBranchSearch('');
                         setDropdownOpen(true);
                       }}
-                      placeholder={
-                        branchLoading ? 'Fetching branches...' : 'Search branches...'
-                      }
+                      placeholder={branchLoading ? 'Fetching branches...' : 'Search branches...'}
                       disabled={branchLoading}
                       className="flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/30 outline-none disabled:opacity-50"
                     />
@@ -410,9 +416,7 @@ export function TaskModal({ projectPath, onClose, onCreate }: TaskModalProps) {
                         </div>
                       ) : (
                         issueResults.map((issue) => {
-                          const isSelected = selectedIssues.some(
-                            (i) => i.number === issue.number,
-                          );
+                          const isSelected = selectedIssues.some((i) => i.number === issue.number);
                           return (
                             <button
                               key={issue.number}
@@ -432,7 +436,11 @@ export function TaskModal({ projectPath, onClose, onCreate }: TaskModalProps) {
                                 }`}
                               >
                                 {isSelected && (
-                                  <Check size={10} strokeWidth={3} className="text-primary-foreground" />
+                                  <Check
+                                    size={10}
+                                    strokeWidth={3}
+                                    className="text-primary-foreground"
+                                  />
                                 )}
                               </span>
                               <div className="flex-1 min-w-0">

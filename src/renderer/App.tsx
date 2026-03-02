@@ -98,6 +98,14 @@ export function App() {
     window.electronAPI.setCommitAttribution?.(commitAttribution);
   }, [commitAttribution]);
 
+  // GitHub availability — checked once on mount
+  const [ghAvailable, setGhAvailable] = useState(false);
+  useEffect(() => {
+    window.electronAPI.githubCheckAvailable().then((resp) => {
+      if (resp.success && resp.data) setGhAvailable(true);
+    });
+  }, []);
+
   // Activity state — keys are PTY IDs that have active sessions
   const [taskActivity, setTaskActivity] = useState<Record<string, 'busy' | 'idle' | 'waiting'>>({});
 
@@ -661,6 +669,7 @@ export function App() {
     autoApprove: boolean,
     baseRef?: string,
     linkedIssues?: GithubIssue[],
+    description?: string,
   ) {
     const targetProjectId = taskModalProjectId || activeProjectId;
     const targetProject = projects.find((p) => p.id === targetProjectId);
@@ -705,13 +714,15 @@ export function App() {
       useWorktree,
       autoApprove,
       linkedIssues: linkedIssueNumbers,
-      stage: 'backlog' as TaskStage,
+      linkedIssuesData: linkedIssues ?? null,
+      description: description ?? null,
+      stage: 'planning' as TaskStage,
     });
 
     if (saveResp.success && saveResp.data) {
       const taskId = saveResp.data.id;
 
-      // Write task context file for SessionStart hook injection
+      // Write task context file for SessionStart hook injection (only if issues linked)
       if (linkedIssues && linkedIssues.length > 0) {
         const issueBlocks = linkedIssues.map((issue) => {
           const labels = issue.labels.length > 0 ? `Labels: ${issue.labels.join(', ')}\n` : '';
@@ -729,7 +740,7 @@ export function App() {
             issueNumbers: linkedIssues.map((i) => i.number),
             gitRemote: targetProject.gitRemote ?? undefined,
           },
-          stageMeta: { taskId, currentStage: 'backlog' },
+          stageMeta: { taskId, currentStage: 'planning' },
         });
       }
 
@@ -767,8 +778,19 @@ export function App() {
     if (!targetProject) return;
 
     for (const issue of issues) {
-      await handleCreateTask(issue.title, true, false, undefined, [issue]);
+      await window.electronAPI.saveTask({
+        projectId: targetProject.id,
+        name: issue.title,
+        branch: '',
+        path: targetProject.path,
+        useWorktree: true,
+        autoApprove: false,
+        linkedIssues: [issue.number],
+        linkedIssuesData: [issue],
+        stage: 'backlog' as TaskStage,
+      });
     }
+    await loadTasksForProject(targetProject.id);
   }
 
   function handleDeleteTask(id: string) {
@@ -936,6 +958,157 @@ export function App() {
     if (projectId) {
       await loadTasksForProject(projectId);
     }
+  }
+
+  async function handleUpdateTaskName(taskId: string, name: string) {
+    setTasksByProject((prev) => {
+      const updated: typeof prev = {};
+      for (const [pid, projectTasks] of Object.entries(prev)) {
+        updated[pid] = projectTasks.map((t) => (t.id === taskId ? { ...t, name } : t));
+      }
+      return updated;
+    });
+    await window.electronAPI.updateTaskName({ id: taskId, name });
+  }
+
+  async function handleStartPlanning(taskId: string) {
+    // Find the task and its project
+    let task: Task | null = null;
+    let projectId: string | null = null;
+    for (const [pid, projectTasks] of Object.entries(tasksByProject)) {
+      const found = projectTasks.find((t) => t.id === taskId);
+      if (found) {
+        task = found;
+        projectId = pid;
+        break;
+      }
+    }
+    if (!task || !projectId) return;
+    const project = projects.find((p) => p.id === projectId);
+    if (!project) return;
+
+    let worktreeBranch = task.branch;
+    let worktreePath = task.path;
+
+    // Create worktree if needed (deferred backlog items have branch === '')
+    if (task.useWorktree && !task.branch) {
+      const claimResp = await window.electronAPI.worktreeClaimReserve({
+        projectId: project.id,
+        taskName: task.name,
+        linkedIssueNumbers: task.linkedIssues ?? undefined,
+      });
+
+      if (claimResp.success && claimResp.data) {
+        worktreeBranch = claimResp.data.branch;
+        worktreePath = claimResp.data.path;
+      } else {
+        const createResp = await window.electronAPI.worktreeCreate({
+          projectPath: project.path,
+          taskName: task.name,
+          projectId: project.id,
+          linkedIssueNumbers: task.linkedIssues ?? undefined,
+        });
+        if (createResp.success && createResp.data) {
+          worktreeBranch = createResp.data.branch;
+          worktreePath = createResp.data.path;
+        }
+      }
+
+      // Update task with branch and path
+      await window.electronAPI.saveTask({
+        ...task,
+        branch: worktreeBranch,
+        path: worktreePath,
+      });
+
+      // Replenish reserve pool
+      window.electronAPI.worktreeEnsureReserve({
+        projectId: project.id,
+        projectPath: project.path,
+      });
+
+      // Fire-and-forget: post branch comments on linked issues
+      if (task.linkedIssues && task.linkedIssues.length > 0) {
+        for (const num of task.linkedIssues) {
+          window.electronAPI
+            .githubPostBranchComment(project.path, num, worktreeBranch)
+            .catch(() => {});
+        }
+      }
+    }
+
+    // Compose prompt from description + cached issue data + stage prompt
+    const issueData = task.linkedIssuesData ?? [];
+    let prompt = '';
+    if (task.description) {
+      prompt += `## Task Description\n${task.description}\n\n`;
+    }
+    if (issueData.length > 0) {
+      const issueBlocks = issueData.map((issue) => {
+        const labels = issue.labels.length > 0 ? `Labels: ${issue.labels.join(', ')}\n` : '';
+        const bodyExcerpt = issue.body
+          ? issue.body.slice(0, 2000) + (issue.body.length > 2000 ? '...' : '')
+          : '';
+        return `## Issue #${issue.number}: ${issue.title}\n${labels}${bodyExcerpt}`;
+      });
+      prompt += `I'm working on the following GitHub issue(s):\n\n${issueBlocks.join('\n\n')}\n\n`;
+    }
+    if (!prompt) {
+      prompt = `Task: ${task.name}\n\n`;
+    }
+    prompt += 'Please help me plan and implement a solution for this.';
+
+    // Write task-context.json
+    await window.electronAPI.ptyWriteTaskContext({
+      cwd: worktreePath,
+      prompt,
+      meta: issueData.length
+        ? {
+            issueNumbers: issueData.map((i) => i.number),
+            gitRemote: project.gitRemote ?? undefined,
+          }
+        : undefined,
+      stageMeta: { taskId, currentStage: 'planning' },
+    });
+
+    // Update stage to planning
+    await window.electronAPI.updateTaskStage({ id: taskId, stage: 'planning', stageOrder: 0 });
+
+    // Create default conversation
+    await window.electronAPI.getOrCreateDefaultConversation(taskId);
+
+    // Reload and navigate to the task — TerminalPane auto-mounts
+    await loadTasksForProject(projectId);
+    setActiveTaskId(taskId);
+  }
+
+  async function handleQuickAddBacklog(name: string, description?: string) {
+    const targetProjectId = activeProjectId;
+    const targetProject = projects.find((p) => p.id === targetProjectId);
+    if (!targetProject) return;
+
+    await window.electronAPI.saveTask({
+      projectId: targetProject.id,
+      name,
+      branch: '',
+      path: targetProject.path,
+      useWorktree: true,
+      autoApprove: false,
+      stage: 'backlog' as TaskStage,
+      description: description ?? null,
+    });
+    await loadTasksForProject(targetProject.id);
+  }
+
+  async function handleUpdateTaskDescription(taskId: string, description: string) {
+    setTasksByProject((prev) => {
+      const updated: typeof prev = {};
+      for (const [pid, projectTasks] of Object.entries(prev)) {
+        updated[pid] = projectTasks.map((t) => (t.id === taskId ? { ...t, description } : t));
+      }
+      return updated;
+    });
+    await window.electronAPI.updateTaskDescription({ id: taskId, description });
   }
 
   function handleBoardCardClick(taskId: string) {
@@ -1120,6 +1293,8 @@ export function App() {
               onDeleteTask={handleDeleteTask}
               onUpdateStage={handleUpdateStage}
               onImportIssues={handleImportIssues}
+              onQuickAddBacklog={handleQuickAddBacklog}
+              ghAvailable={ghAvailable}
             />
           ) : (
             <ShellDrawerWrapper
@@ -1154,6 +1329,9 @@ export function App() {
                 onEnableRemoteControl={(taskId) => setRemoteControlModalPtyId(taskId)}
                 onBackToBoard={handleBackToBoard}
                 onUpdateStage={handleUpdateStage}
+                onStartPlanning={handleStartPlanning}
+                onUpdateTaskName={handleUpdateTaskName}
+                onUpdateTaskDescription={handleUpdateTaskDescription}
               />
             </ShellDrawerWrapper>
           )}
@@ -1239,6 +1417,7 @@ export function App() {
           }
           onClose={() => setShowTaskModal(false)}
           onCreate={handleCreateTask}
+          ghAvailable={ghAvailable}
         />
       )}
 

@@ -55,6 +55,8 @@ export interface ElectronAPI {
   reorderTasksInStage: (
     updates: { id: string; stageOrder: number }[],
   ) => Promise<IpcResponse<void>>;
+  updateTaskDescription: (args: { id: string; description: string }) => Promise<IpcResponse<void>>;
+  updateTaskName: (args: { id: string; name: string }) => Promise<IpcResponse<void>>;
 
   // Database - Conversations
   getConversations: (taskId: string) => Promise<IpcResponse<Conversation[]>>;

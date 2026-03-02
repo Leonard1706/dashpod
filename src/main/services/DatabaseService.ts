@@ -83,6 +83,9 @@ export class DatabaseService {
     const now = new Date().toISOString();
 
     const linkedIssuesJson = data.linkedIssues ? JSON.stringify(data.linkedIssues) : null;
+    const linkedIssuesDataJson = data.linkedIssuesData
+      ? JSON.stringify(data.linkedIssuesData)
+      : null;
 
     db.insert(tasks)
       .values({
@@ -95,6 +98,8 @@ export class DatabaseService {
         useWorktree: data.useWorktree ?? true,
         autoApprove: data.autoApprove ?? false,
         linkedIssues: linkedIssuesJson,
+        linkedIssuesData: linkedIssuesDataJson,
+        description: data.description ?? null,
         stage: data.stage ?? 'planning',
         stageOrder: data.stageOrder ?? 0,
         createdAt: now,
@@ -108,6 +113,8 @@ export class DatabaseService {
           path: data.path,
           status: data.status ?? 'idle',
           linkedIssues: linkedIssuesJson,
+          linkedIssuesData: linkedIssuesDataJson,
+          description: data.description ?? null,
           updatedAt: now,
         },
       })
@@ -211,11 +218,36 @@ export class DatabaseService {
     };
   }
 
+  static updateTaskDescription(id: string, description: string): void {
+    const db = getDb();
+    db.update(tasks)
+      .set({ description, updatedAt: new Date().toISOString() })
+      .where(eq(tasks.id, id))
+      .run();
+  }
+
+  static updateTaskName(id: string, name: string): void {
+    const db = getDb();
+    db.update(tasks)
+      .set({ name, updatedAt: new Date().toISOString() })
+      .where(eq(tasks.id, id))
+      .run();
+  }
+
   private static mapTask(row: typeof tasks.$inferSelect): Task {
     let linkedIssues: number[] | null = null;
     if (row.linkedIssues) {
       try {
         linkedIssues = JSON.parse(row.linkedIssues);
+      } catch {
+        // Corrupted JSON — ignore
+      }
+    }
+
+    let linkedIssuesData: import('@shared/types').GithubIssue[] | null = null;
+    if (row.linkedIssuesData) {
+      try {
+        linkedIssuesData = JSON.parse(row.linkedIssuesData);
       } catch {
         // Corrupted JSON — ignore
       }
@@ -234,6 +266,8 @@ export class DatabaseService {
       stage: (row.stage as TaskStage) ?? 'planning',
       stageOrder: row.stageOrder ?? 0,
       summary: row.summary ?? null,
+      description: row.description ?? null,
+      linkedIssuesData,
       archivedAt: row.archivedAt,
       createdAt: row.createdAt ?? '',
       updatedAt: row.updatedAt ?? '',

@@ -35,6 +35,8 @@ export const tasks = sqliteTable(
     stage: text('stage').notNull().default('backlog'),
     stageOrder: integer('stage_order').notNull().default(0),
     summary: text('summary'),
+    description: text('description'),
+    linkedIssuesData: text('linked_issues_data'),
     archivedAt: text('archived_at'),
     createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
     updatedAt: text('updated_at').default(sql`CURRENT_TIMESTAMP`),

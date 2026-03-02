@@ -1,6 +1,7 @@
 import React from 'react';
 import { TerminalPane } from './TerminalPane';
-import { Terminal, FolderOpen, GitBranch, Globe, ChevronLeft, Play } from 'lucide-react';
+import { BacklogDetailView } from './BacklogDetailView';
+import { Terminal, FolderOpen, GitBranch, Globe, ChevronLeft } from 'lucide-react';
 import { TASK_STAGES } from '../../shared/types';
 import type { Project, Task, TaskStage, RemoteControlState } from '../../shared/types';
 
@@ -26,6 +27,9 @@ interface MainContentProps {
   onEnableRemoteControl?: (taskId: string) => void;
   onBackToBoard?: () => void;
   onUpdateStage?: (taskId: string, stage: TaskStage) => void;
+  onStartPlanning?: (taskId: string) => void;
+  onUpdateTaskName?: (taskId: string, name: string) => void;
+  onUpdateTaskDescription?: (taskId: string, description: string) => void;
 }
 
 export function MainContent({
@@ -40,6 +44,9 @@ export function MainContent({
   onEnableRemoteControl,
   onBackToBoard,
   onUpdateStage,
+  onStartPlanning,
+  onUpdateTaskName,
+  onUpdateTaskDescription,
 }: MainContentProps) {
   if (!activeProject) {
     return (
@@ -209,32 +216,17 @@ export function MainContent({
     </div>
   );
 
-  // Backlog gate content
+  // Backlog detail view
   if (isBacklog) {
     return (
-      <div className="h-full flex flex-col bg-background">
-        {taskHeader}
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center animate-fade-in">
-            <div className="w-14 h-14 rounded-2xl bg-accent/60 flex items-center justify-center mx-auto mb-4">
-              <FolderOpen size={22} className="text-muted-foreground/40" strokeWidth={1.5} />
-            </div>
-            <h2 className="text-[15px] font-semibold text-foreground/80 mb-1.5">
-              Task is in the backlog
-            </h2>
-            <p className="text-[13px] text-muted-foreground/60 mb-4">
-              Move to Planning to start an agent session
-            </p>
-            <button
-              onClick={() => onUpdateStage?.(activeTask.id, 'planning')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[13px] font-medium hover:bg-primary/20 transition-colors"
-            >
-              <Play size={14} strokeWidth={1.8} />
-              Move to Planning
-            </button>
-          </div>
-        </div>
-      </div>
+      <BacklogDetailView
+        task={activeTask}
+        project={activeProject!}
+        onBackToBoard={onBackToBoard!}
+        onStartPlanning={(taskId) => onStartPlanning?.(taskId)}
+        onUpdateName={(taskId, n) => onUpdateTaskName?.(taskId, n)}
+        onUpdateDescription={(taskId, desc) => onUpdateTaskDescription?.(taskId, desc)}
+      />
     );
   }
 

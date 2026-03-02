@@ -32,6 +32,8 @@ export interface Task {
   stage: TaskStage;
   stageOrder: number;
   summary: string | null;
+  description: string | null;
+  linkedIssuesData: GithubIssue[] | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
