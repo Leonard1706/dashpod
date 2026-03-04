@@ -40,6 +40,8 @@ export class TerminalSessionManager {
   private _currentCwd: string;
   private onCwdChangeCallback: ((cwd: string) => void) | null = null;
   private fitDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private launchPromptTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingLaunchPrompt: string | null = null;
   private lastPtyCols = 0;
   private lastPtyRows = 0;
   readonly shellOnly: boolean;
@@ -150,6 +152,9 @@ export class TerminalSessionManager {
 
     // Send input to PTY
     this.terminal.onData((data) => {
+      if (this.pendingLaunchPrompt) {
+        this.clearPendingLaunchPrompt();
+      }
       window.electronAPI.ptyInput({ id: this.id, data });
     });
 
@@ -311,6 +316,7 @@ export class TerminalSessionManager {
         }
 
         isDirectSpawn = result.isDirectSpawn;
+        this.pendingLaunchPrompt = !result.reattached && !resume ? result.launchPrompt : null;
 
         // Show previous snapshot for visual context while Claude starts
         if (existingSnapshot && !result.reattached) {
@@ -418,6 +424,10 @@ export class TerminalSessionManager {
       clearTimeout(this.snapshotDebounceTimer);
       this.snapshotDebounceTimer = null;
     }
+    if (this.launchPromptTimer) {
+      clearTimeout(this.launchPromptTimer);
+      this.launchPromptTimer = null;
+    }
     if (this.fitDebounceTimer) {
       clearTimeout(this.fitDebounceTimer);
       this.fitDebounceTimer = null;
@@ -448,6 +458,22 @@ export class TerminalSessionManager {
 
   writeInput(data: string) {
     window.electronAPI.ptyInput({ id: this.id, data });
+  }
+
+  private clearPendingLaunchPrompt() {
+    this.pendingLaunchPrompt = null;
+    if (this.launchPromptTimer) {
+      clearTimeout(this.launchPromptTimer);
+      this.launchPromptTimer = null;
+    }
+  }
+
+  private submitPendingLaunchPrompt() {
+    const prompt = this.pendingLaunchPrompt;
+    if (!prompt) return;
+    this.clearPendingLaunchPrompt();
+    this.writeInput(prompt.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n/g, '\x0A'));
+    setTimeout(() => this.writeInput('\r'), 80);
   }
 
   focus() {
@@ -551,6 +577,7 @@ export class TerminalSessionManager {
     reattached: boolean;
     isDirectSpawn: boolean;
     taskContextMeta: { issueNumbers: number[]; gitRemote?: string } | null;
+    launchPrompt: string | null;
   }> {
     const dims = this.fitAddon.proposeDimensions();
     const cols = dims?.cols ?? 120;
@@ -559,6 +586,7 @@ export class TerminalSessionManager {
     let reattached = false;
     let isDirectSpawn = false;
     let taskContextMeta: { issueNumbers: number[]; gitRemote?: string } | null = null;
+    let launchPrompt: string | null = null;
 
     const resp = await window.electronAPI.ptyStartDirect({
       id: this.id,
@@ -574,6 +602,7 @@ export class TerminalSessionManager {
       reattached = resp.data?.reattached ?? false;
       isDirectSpawn = resp.data?.isDirectSpawn ?? true;
       taskContextMeta = resp.data?.taskContextMeta ?? null;
+      launchPrompt = resp.data?.launchPrompt ?? null;
     } else {
       // Fall back to shell — warn the user so they know why they see a shell
       this.terminal.writeln(
@@ -595,7 +624,7 @@ export class TerminalSessionManager {
 
     this.ptyStarted = true;
 
-    return { reattached, isDirectSpawn, taskContextMeta };
+    return { reattached, isDirectSpawn, taskContextMeta, launchPrompt };
   }
 
   private fireReady() {
@@ -620,6 +649,7 @@ export class TerminalSessionManager {
     if (this.unsubExit) this.unsubExit();
 
     let firedDataReady = false;
+    let launchPromptDataSeen = false;
 
     // Listen for PTY data
     this.unsubData = window.electronAPI.onPtyData(this.id, (data) => {
@@ -638,6 +668,14 @@ export class TerminalSessionManager {
         setTimeout(() => this.fireReady(), 800);
       }
 
+      if (this.pendingLaunchPrompt && !launchPromptDataSeen) {
+        launchPromptDataSeen = true;
+        if (this.launchPromptTimer) {
+          clearTimeout(this.launchPromptTimer);
+        }
+        this.launchPromptTimer = setTimeout(() => this.submitPendingLaunchPrompt(), 900);
+      }
+
       this.terminal.write(data);
       this.snapshotDirty = true;
       this.checkMemory();
@@ -647,6 +685,8 @@ export class TerminalSessionManager {
     // Listen for PTY exit → spawn shell fallback
     this.unsubExit = window.electronAPI.onPtyExit(this.id, (info) => {
       if (this.disposed) return;
+
+      this.clearPendingLaunchPrompt();
 
       // Show xterm's real cursor for the shell fallback
       this.terminal.write('\x1b[?25h');
@@ -669,6 +709,10 @@ export class TerminalSessionManager {
           this.connectPtyListeners();
         });
     });
+
+    if (this.pendingLaunchPrompt && !this.launchPromptTimer) {
+      this.launchPromptTimer = setTimeout(() => this.submitPendingLaunchPrompt(), 2000);
+    }
   }
 
   private debounceSaveSnapshot() {

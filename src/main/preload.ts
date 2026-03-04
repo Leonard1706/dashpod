@@ -108,6 +108,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     prompt: string;
     meta?: { issueNumbers: number[]; gitRemote?: string };
     stageMeta?: { taskId: string; currentStage: string };
+    launchPrompt?: string;
   }) => ipcRenderer.invoke('pty:writeTaskContext', args),
 
   // App lifecycle

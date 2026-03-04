@@ -30,7 +30,7 @@ export const tasks = sqliteTable(
     path: text('path').notNull(),
     status: text('status').notNull().default('idle'),
     useWorktree: integer('use_worktree', { mode: 'boolean' }).default(true),
-    autoApprove: integer('auto_approve', { mode: 'boolean' }).default(false),
+    autoApprove: integer('auto_approve', { mode: 'boolean' }).default(true),
     linkedIssues: text('linked_issues'),
     stage: text('stage').notNull().default('backlog'),
     stageOrder: integer('stage_order').notNull().default(0),

@@ -118,10 +118,11 @@ export function registerPtyIpc(): void {
         prompt: string;
         meta?: { issueNumbers: number[]; gitRemote?: string };
         stageMeta?: { taskId: string; currentStage: string };
+        launchPrompt?: string;
       },
     ) => {
       try {
-        writeTaskContext(args.cwd, args.prompt, args.meta, args.stageMeta);
+        writeTaskContext(args.cwd, args.prompt, args.meta, args.stageMeta, args.launchPrompt);
         return { success: true };
       } catch (error) {
         return { success: false, error: String(error) };

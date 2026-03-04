@@ -18,6 +18,7 @@ interface PtyRecord {
 }
 
 const ptys = new Map<string, PtyRecord>();
+const queuedClaudePrompts = new Map<string, string>();
 
 const DASH_DEFAULT_ATTRIBUTION =
   '\n\nCo-Authored-By: Claude <noreply@anthropic.com> via Dash <dash@syv.ai>';
@@ -147,6 +148,7 @@ export function writeTaskContext(
   prompt: string,
   meta?: { issueNumbers: number[]; gitRemote?: string },
   stageMeta?: { taskId: string; currentStage: string },
+  launchPrompt?: string,
 ): void {
   const claudeDir = path.join(cwd, '.claude');
   const contextPath = path.join(claudeDir, 'task-context.json');
@@ -160,10 +162,11 @@ export function writeTaskContext(
     stageContext = `\n\n## Stage Instructions\n${templated}`;
   }
 
+  const additionalContext = launchPrompt ? stageContext.trim() : prompt + stageContext;
   const payload: Record<string, unknown> = {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: prompt + stageContext,
+      additionalContext,
     },
   };
   if (meta) {
@@ -175,6 +178,9 @@ export function writeTaskContext(
       fs.mkdirSync(claudeDir, { recursive: true });
     }
     fs.writeFileSync(contextPath, JSON.stringify(payload, null, 2) + '\n');
+    if (launchPrompt && stageMeta?.taskId) {
+      queueClaudePrompt(stageMeta.taskId, launchPrompt);
+    }
   } catch (err) {
     console.error('[writeTaskContext] Failed:', err);
   }
@@ -306,6 +312,7 @@ export async function startDirectPty(options: {
   isDirectSpawn: boolean;
   hasTaskContext: boolean;
   taskContextMeta: { issueNumbers: number[]; gitRemote?: string } | null;
+  launchPrompt: string | null;
 }> {
   // Re-attach to existing PTY (e.g., after renderer reload)
   const existing = ptys.get(options.id);
@@ -319,7 +326,13 @@ export async function startDirectPty(options: {
     ptys.delete(options.id);
   } else if (existing) {
     existing.owner = options.sender || null;
-    return { reattached: true, isDirectSpawn: true, hasTaskContext: false, taskContextMeta: null };
+    return {
+      reattached: true,
+      isDirectSpawn: true,
+      hasTaskContext: false,
+      taskContextMeta: null,
+      launchPrompt: null,
+    };
   }
 
   const pty = getPty();
@@ -328,6 +341,7 @@ export async function startDirectPty(options: {
   if (!claudePath) {
     throw new Error('Claude CLI not found. Install with: npm install -g @anthropic-ai/claude-code');
   }
+  const launchPrompt = options.resume ? null : claimQueuedClaudePrompt(options.id);
 
   const args: string[] = [];
   if (options.resume) {
@@ -354,9 +368,29 @@ export async function startDirectPty(options: {
     isDirectSpawn: true,
     owner: options.sender || null,
   };
+  let launchPromptScheduled = false;
+  let launchPromptFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const scheduleLaunchPrompt = () => {
+    if (!launchPrompt || launchPromptScheduled) return;
+    launchPromptScheduled = true;
+    if (launchPromptFallbackTimer) {
+      clearTimeout(launchPromptFallbackTimer);
+      launchPromptFallbackTimer = null;
+    }
+    setTimeout(() => {
+      submitClaudePrompt(options.id, launchPrompt);
+    }, 2000);
+  };
 
   ptys.set(options.id, record);
   activityMonitor.register(options.id, proc.pid, true);
+
+  if (launchPrompt) {
+    launchPromptFallbackTimer = setTimeout(() => {
+      scheduleLaunchPrompt();
+    }, 3500);
+  }
 
   // Forward output to renderer, replacing the Claude logo with "7" art
   const bannerFilter = createBannerFilter((filtered: string) => {
@@ -366,6 +400,7 @@ export async function startDirectPty(options: {
   });
 
   proc.onData((data: string) => {
+    scheduleLaunchPrompt();
     bannerFilter(data);
     remoteControlService.onPtyData(options.id, data);
   });
@@ -373,6 +408,10 @@ export async function startDirectPty(options: {
   proc.onExit(({ exitCode, signal }: { exitCode: number; signal?: number }) => {
     // Skip if this PTY was replaced by a new spawn (kill+restart on reattach)
     if (ptys.get(options.id) !== record) return;
+    if (launchPromptFallbackTimer) {
+      clearTimeout(launchPromptFallbackTimer);
+      launchPromptFallbackTimer = null;
+    }
     activityMonitor.unregister(options.id);
     remoteControlService.unregister(options.id);
     if (record.owner && !record.owner.isDestroyed()) {
@@ -396,6 +435,7 @@ export async function startDirectPty(options: {
     isDirectSpawn: true,
     hasTaskContext: !!taskContextMeta,
     taskContextMeta,
+    launchPrompt: null,
   };
 }
 
@@ -582,6 +622,50 @@ export function sendRemoteControl(id: string): void {
   setTimeout(() => writePty(id, '\r'), 100);
 }
 
+function normalizeClaudePrompt(prompt: string): string {
+  return prompt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
+
+export function submitClaudePrompt(id: string, prompt: string): boolean {
+  const normalized = normalizeClaudePrompt(prompt);
+  if (!normalized.trim()) return false;
+
+  const record = ptys.get(id);
+  if (!record) return false;
+
+  writePty(id, normalized.replace(/\n/g, '\x0A'));
+  setTimeout(() => {
+    if (ptys.get(id) === record) {
+      writePty(id, '\r');
+    }
+  }, 80);
+  return true;
+}
+
+export function queueClaudePrompt(id: string, prompt: string): void {
+  const normalized = normalizeClaudePrompt(prompt);
+  if (!normalized.trim()) {
+    queuedClaudePrompts.delete(id);
+    return;
+  }
+
+  const record = ptys.get(id);
+  if (record?.isDirectSpawn) {
+    submitClaudePrompt(id, normalized);
+    return;
+  }
+
+  queuedClaudePrompts.set(id, normalized);
+}
+
+export function claimQueuedClaudePrompt(id: string): string | null {
+  const prompt = queuedClaudePrompts.get(id) ?? null;
+  if (prompt) {
+    queuedClaudePrompts.delete(id);
+  }
+  return prompt;
+}
+
 /**
  * Send data to a PTY.
  */
@@ -611,6 +695,7 @@ export function resizePty(id: string, cols: number, rows: number): void {
  */
 export function killPty(id: string): void {
   const record = ptys.get(id);
+  queuedClaudePrompts.delete(id);
   if (record) {
     // Delete first so the guarded onExit handler becomes a no-op
     ptys.delete(id);
@@ -636,6 +721,7 @@ export function killAll(): void {
     }
   }
   ptys.clear();
+  queuedClaudePrompts.clear();
   // Bulk cleanup — don't rely on onExit during shutdown
   activityMonitor.stop();
 }

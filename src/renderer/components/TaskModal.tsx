@@ -34,7 +34,10 @@ export function TaskModal({
 }: TaskModalProps) {
   const [name, setName] = useState('');
   const [useWorktree, setUseWorktree] = useState(true);
-  const [autoApprove, setAutoApprove] = useState(() => localStorage.getItem('yoloMode') === 'true');
+  const [autoApprove, setAutoApprove] = useState(() => {
+    const stored = localStorage.getItem('yoloMode');
+    return stored === null ? true : stored === 'true';
+  });
 
   // Branch selector state
   const [branches, setBranches] = useState<BranchInfo[]>([]);

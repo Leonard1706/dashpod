@@ -108,6 +108,7 @@ export interface ElectronAPI {
       isDirectSpawn: boolean;
       hasTaskContext: boolean;
       taskContextMeta: { issueNumbers: number[]; gitRemote?: string } | null;
+      launchPrompt: string | null;
     }>
   >;
   ptyStart: (args: {
@@ -152,6 +153,7 @@ export interface ElectronAPI {
     prompt: string;
     meta?: { issueNumbers: number[]; gitRemote?: string };
     stageMeta?: { taskId: string; currentStage: string };
+    launchPrompt?: string;
   }) => Promise<IpcResponse<void>>;
 
   // App lifecycle

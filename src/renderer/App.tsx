@@ -711,6 +711,32 @@ export function App() {
     setShowTaskModal(true);
   }
 
+  function buildTaskLaunchPrompt(
+    taskName: string,
+    description?: string | null,
+    issues: GithubIssue[] = [],
+  ) {
+    let prompt = `Task: ${taskName}\n\n`;
+
+    if (description?.trim()) {
+      prompt += `## Task Description\n${description.trim()}\n\n`;
+    }
+
+    if (issues.length > 0) {
+      const issueBlocks = issues.map((issue) => {
+        const labels = issue.labels.length > 0 ? `Labels: ${issue.labels.join(', ')}\n` : '';
+        const bodyExcerpt = issue.body
+          ? issue.body.slice(0, 2000) + (issue.body.length > 2000 ? '...' : '')
+          : '';
+        return `## Issue #${issue.number}: ${issue.title}\n${labels}${bodyExcerpt}`;
+      });
+      prompt += `I'm working on the following GitHub issue(s):\n\n${issueBlocks.join('\n\n')}\n\n`;
+    }
+
+    prompt += 'Please help me plan and implement a solution for this.';
+    return prompt;
+  }
+
   async function handleCreateTask(
     name: string,
     useWorktree: boolean,
@@ -769,28 +795,21 @@ export function App() {
 
     if (saveResp.success && saveResp.data) {
       const taskId = saveResp.data.id;
+      const kickoffPrompt = buildTaskLaunchPrompt(name, description, linkedIssues ?? []);
 
-      // Write task context file for SessionStart hook injection (only if issues linked)
-      if (linkedIssues && linkedIssues.length > 0) {
-        const issueBlocks = linkedIssues.map((issue) => {
-          const labels = issue.labels.length > 0 ? `Labels: ${issue.labels.join(', ')}\n` : '';
-          const bodyExcerpt = issue.body
-            ? issue.body.slice(0, 2000) + (issue.body.length > 2000 ? '...' : '')
-            : '';
-          return `## Issue #${issue.number}: ${issue.title}\n${labels}${bodyExcerpt}`;
-        });
-
-        const prompt = `I'm working on the following GitHub issue(s):\n\n${issueBlocks.join('\n\n')}\n\nPlease help me implement a solution for this.`;
-        window.electronAPI.ptyWriteTaskContext({
-          cwd: taskPath,
-          prompt,
-          meta: {
-            issueNumbers: linkedIssues.map((i) => i.number),
-            gitRemote: targetProject.gitRemote ?? undefined,
-          },
-          stageMeta: { taskId, currentStage: 'planning' },
-        });
-      }
+      await window.electronAPI.ptyWriteTaskContext({
+        cwd: taskPath,
+        prompt: kickoffPrompt,
+        meta:
+          linkedIssues && linkedIssues.length > 0
+            ? {
+                issueNumbers: linkedIssues.map((i) => i.number),
+                gitRemote: targetProject.gitRemote ?? undefined,
+              }
+            : undefined,
+        stageMeta: { taskId, currentStage: 'planning' },
+        launchPrompt: kickoffPrompt,
+      });
 
       await window.electronAPI.getOrCreateDefaultConversation(taskId);
       await loadTasksForProject(targetProject.id);
@@ -832,7 +851,7 @@ export function App() {
         branch: '',
         path: targetProject.path,
         useWorktree: true,
-        autoApprove: false,
+        autoApprove: true,
         linkedIssues: [issue.number],
         linkedIssuesData: [issue],
         stage: 'backlog' as TaskStage,
@@ -1020,25 +1039,29 @@ export function App() {
   }
 
   async function handleStartPlanning(taskId: string) {
-    // Find the task and its project
-    let task: Task | null = null;
+    // Find the task's project from local state
     let projectId: string | null = null;
     for (const [pid, projectTasks] of Object.entries(tasksByProject)) {
-      const found = projectTasks.find((t) => t.id === taskId);
-      if (found) {
-        task = found;
+      if (projectTasks.some((t) => t.id === taskId)) {
         projectId = pid;
         break;
       }
     }
-    if (!task || !projectId) return;
+    if (!projectId) return;
     const project = projects.find((p) => p.id === projectId);
     if (!project) return;
+
+    // Fetch fresh task data from DB to avoid stale state (e.g. branch already set
+    // from a previous Start Planning that was followed by moving back to backlog)
+    await loadTasksForProject(projectId);
+    const freshTasks = (await window.electronAPI.getTasks(projectId)).data ?? [];
+    let task = freshTasks.find((t) => t.id === taskId);
+    if (!task) return;
 
     let worktreeBranch = task.branch;
     let worktreePath = task.path;
 
-    // Create worktree if needed (deferred backlog items have branch === '')
+    // Create worktree only if task has no branch yet (deferred backlog items have branch === '')
     if (task.useWorktree && !task.branch) {
       const claimResp = await window.electronAPI.worktreeClaimReserve({
         projectId: project.id,
@@ -1063,11 +1086,17 @@ export function App() {
       }
 
       // Update task with branch and path
-      await window.electronAPI.saveTask({
+      const saveTaskResp = await window.electronAPI.saveTask({
         ...task,
         branch: worktreeBranch,
         path: worktreePath,
+        autoApprove: true,
       });
+      if (saveTaskResp.success && saveTaskResp.data) {
+        task = saveTaskResp.data;
+      } else {
+        task = { ...task, branch: worktreeBranch, path: worktreePath, autoApprove: true };
+      }
 
       // Replenish reserve pool
       window.electronAPI.worktreeEnsureReserve({
@@ -1085,26 +1114,22 @@ export function App() {
       }
     }
 
-    // Compose prompt from description + cached issue data + stage prompt
-    const issueData = task.linkedIssuesData ?? [];
-    let prompt = '';
-    if (task.description) {
-      prompt += `## Task Description\n${task.description}\n\n`;
-    }
-    if (issueData.length > 0) {
-      const issueBlocks = issueData.map((issue) => {
-        const labels = issue.labels.length > 0 ? `Labels: ${issue.labels.join(', ')}\n` : '';
-        const bodyExcerpt = issue.body
-          ? issue.body.slice(0, 2000) + (issue.body.length > 2000 ? '...' : '')
-          : '';
-        return `## Issue #${issue.number}: ${issue.title}\n${labels}${bodyExcerpt}`;
+    if (!task.autoApprove) {
+      const saveTaskResp = await window.electronAPI.saveTask({
+        ...task,
+        branch: worktreeBranch,
+        path: worktreePath,
+        autoApprove: true,
       });
-      prompt += `I'm working on the following GitHub issue(s):\n\n${issueBlocks.join('\n\n')}\n\n`;
+      if (saveTaskResp.success && saveTaskResp.data) {
+        task = saveTaskResp.data;
+      } else {
+        task = { ...task, branch: worktreeBranch, path: worktreePath, autoApprove: true };
+      }
     }
-    if (!prompt) {
-      prompt = `Task: ${task.name}\n\n`;
-    }
-    prompt += 'Please help me plan and implement a solution for this.';
+
+    const issueData = task.linkedIssuesData ?? [];
+    const prompt = buildTaskLaunchPrompt(task.name, task.description, issueData);
 
     // Write task-context.json
     await window.electronAPI.ptyWriteTaskContext({
@@ -1117,6 +1142,7 @@ export function App() {
           }
         : undefined,
       stageMeta: { taskId, currentStage: 'planning' },
+      launchPrompt: prompt,
     });
 
     // Update stage to planning
@@ -1141,7 +1167,7 @@ export function App() {
       branch: '',
       path: targetProject.path,
       useWorktree: true,
-      autoApprove: false,
+      autoApprove: true,
       stage: 'backlog' as TaskStage,
       description: description ?? null,
     });

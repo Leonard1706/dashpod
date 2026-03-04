@@ -96,7 +96,7 @@ export class DatabaseService {
         path: data.path,
         status: data.status ?? 'idle',
         useWorktree: data.useWorktree ?? true,
-        autoApprove: data.autoApprove ?? false,
+        autoApprove: data.autoApprove ?? true,
         linkedIssues: linkedIssuesJson,
         linkedIssuesData: linkedIssuesDataJson,
         description: data.description ?? null,
@@ -108,13 +108,18 @@ export class DatabaseService {
       .onConflictDoUpdate({
         target: tasks.id,
         set: {
+          projectId: data.projectId,
           name: data.name,
           branch: data.branch,
           path: data.path,
           status: data.status ?? 'idle',
+          useWorktree: data.useWorktree ?? true,
+          autoApprove: data.autoApprove ?? true,
           linkedIssues: linkedIssuesJson,
           linkedIssuesData: linkedIssuesDataJson,
           description: data.description ?? null,
+          stage: data.stage ?? 'planning',
+          stageOrder: data.stageOrder ?? 0,
           updatedAt: now,
         },
       })
