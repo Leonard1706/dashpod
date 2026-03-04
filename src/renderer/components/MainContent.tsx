@@ -1,9 +1,10 @@
 import React from 'react';
 import { TerminalPane } from './TerminalPane';
 import { BacklogDetailView } from './BacklogDetailView';
+import { ArtifactStrip } from './ArtifactStrip';
 import { Terminal, FolderOpen, GitBranch, Globe, ChevronLeft } from 'lucide-react';
 import { TASK_STAGES } from '../../shared/types';
-import type { Project, Task, TaskStage, RemoteControlState } from '../../shared/types';
+import type { Project, Task, TaskStage, RemoteControlState, Artifact } from '../../shared/types';
 
 /** Convert a git remote URL (SSH or HTTPS) to a GitHub issues base URL */
 function issueUrl(remote: string | null, num: number): string | null {
@@ -23,6 +24,7 @@ interface MainContentProps {
   activeTaskId?: string | null;
   taskActivity?: Record<string, 'busy' | 'idle' | 'waiting'>;
   remoteControlStates?: Record<string, RemoteControlState>;
+  artifacts?: Artifact[];
   onSelectTask?: (id: string) => void;
   onEnableRemoteControl?: (taskId: string) => void;
   onBackToBoard?: () => void;
@@ -30,6 +32,7 @@ interface MainContentProps {
   onStartPlanning?: (taskId: string) => void;
   onUpdateTaskName?: (taskId: string, name: string) => void;
   onUpdateTaskDescription?: (taskId: string, description: string) => void;
+  onDeleteArtifact?: (id: string) => void;
 }
 
 export function MainContent({
@@ -40,6 +43,7 @@ export function MainContent({
   activeTaskId,
   taskActivity = {},
   remoteControlStates = {},
+  artifacts = [],
   onSelectTask,
   onEnableRemoteControl,
   onBackToBoard,
@@ -47,6 +51,7 @@ export function MainContent({
   onStartPlanning,
   onUpdateTaskName,
   onUpdateTaskDescription,
+  onDeleteArtifact,
 }: MainContentProps) {
   if (!activeProject) {
     return (
@@ -222,10 +227,12 @@ export function MainContent({
       <BacklogDetailView
         task={activeTask}
         project={activeProject!}
+        artifacts={artifacts}
         onBackToBoard={onBackToBoard!}
         onStartPlanning={(taskId) => onStartPlanning?.(taskId)}
         onUpdateName={(taskId, n) => onUpdateTaskName?.(taskId, n)}
         onUpdateDescription={(taskId, desc) => onUpdateTaskDescription?.(taskId, desc)}
+        onDeleteArtifact={onDeleteArtifact}
       />
     );
   }
@@ -233,6 +240,9 @@ export function MainContent({
   return (
     <div className="h-full flex flex-col bg-background">
       {taskHeader}
+      {artifacts.length > 0 && (
+        <ArtifactStrip artifacts={artifacts} onDelete={(id) => onDeleteArtifact?.(id)} />
+      )}
       <div className="flex-1 min-h-0">
         <TerminalPane
           key={activeTask.id}

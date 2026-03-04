@@ -229,6 +229,22 @@ export interface SessionEntry {
   modified: string;
 }
 
+// ── Artifact Types ──────────────────────────────────────────
+
+export type ArtifactType = 'screenshot' | 'image' | 'diagram';
+
+export interface Artifact {
+  id: string;
+  taskId: string;
+  name: string;
+  type: ArtifactType;
+  filePath: string;
+  thumbnailPath: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+}
+
 // ── Remote Control Types ────────────────────────────────────
 
 export interface RemoteControlState {

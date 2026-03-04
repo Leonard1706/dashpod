@@ -1,5 +1,5 @@
 import React from 'react';
-import { GitBranch, Github } from 'lucide-react';
+import { GitBranch, Github, Paperclip } from 'lucide-react';
 import type { Task } from '../../../shared/types';
 
 function formatRelativeTime(timestamp: number): string {
@@ -25,6 +25,7 @@ interface BoardCardProps {
   activity?: 'busy' | 'idle' | 'waiting';
   activityChangedAt?: number;
   gitRemote?: string | null;
+  artifactCount?: number;
   isDragging: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
@@ -37,6 +38,7 @@ export function BoardCard({
   activity,
   activityChangedAt,
   gitRemote,
+  artifactCount = 0,
   isDragging,
   onDragStart,
   onDragEnd,
@@ -123,6 +125,14 @@ export function BoardCard({
           <p className="text-[11px] text-muted-foreground/50 mt-1.5 whitespace-pre-wrap">
             {task.summary}
           </p>
+        )}
+        {artifactCount > 0 && (
+          <div className="flex items-center gap-1 mt-1.5">
+            <Paperclip size={10} strokeWidth={1.8} className="text-muted-foreground/40" />
+            <span className="text-[10px] text-muted-foreground/40">
+              {artifactCount} {artifactCount === 1 ? 'artifact' : 'artifacts'}
+            </span>
+          </div>
         )}
       </div>
       <div className="flex items-center gap-2 px-3 py-2 border-t border-border/40">

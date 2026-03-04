@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, protocol, net } from 'electron';
 import * as path from 'path';
 import * as os from 'os';
 import { execFile } from 'child_process';
@@ -67,10 +67,23 @@ if (!gotLock) {
   app.quit();
 }
 
+// ── Custom Protocol for Artifact Files ────────────────────────
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'dash-artifact',
+    privileges: { bypassCSP: true, supportFetchAPI: true, stream: true },
+  },
+]);
+
 // ── App Ready ─────────────────────────────────────────────────
 let mainWindow: BrowserWindow | null = null;
 
 app.whenReady().then(async () => {
+  // Register file protocol for serving artifact images
+  protocol.handle('dash-artifact', (request) => {
+    const filePath = decodeURIComponent(request.url.replace('dash-artifact://', ''));
+    return net.fetch(`file://${filePath}`);
+  });
   // Initialize database
   const { DatabaseService } = await import('./services/DatabaseService');
   await DatabaseService.initialize();

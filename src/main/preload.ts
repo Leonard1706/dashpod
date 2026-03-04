@@ -195,6 +195,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   transcriptGetSessionPath: (args: { cwd: string; sessionId: string }) =>
     ipcRenderer.invoke('transcript:getSessionPath', args),
 
+  // Artifacts
+  artifactGetAll: (taskId: string) => ipcRenderer.invoke('artifact:getAll', taskId),
+  artifactDelete: (id: string) => ipcRenderer.invoke('artifact:delete', id),
+  onArtifactAdded: (callback: (data: { taskId: string; artifact: unknown }) => void) => {
+    const handler = (_event: unknown, data: { taskId: string; artifact: unknown }) =>
+      callback(data);
+    ipcRenderer.on('app:artifactAdded', handler);
+    return () => {
+      ipcRenderer.removeListener('app:artifactAdded', handler);
+    };
+  },
+
   // Git detection
   detectGit: (folderPath: string) => ipcRenderer.invoke('app:detectGit', folderPath),
   detectClaude: () => ipcRenderer.invoke('app:detectClaude'),

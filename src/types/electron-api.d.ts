@@ -15,6 +15,7 @@ import type {
   RemoteControlState,
   TranscriptMessage,
   SessionEntry,
+  Artifact,
 } from '../shared/types';
 
 export interface ElectronAPI {
@@ -215,6 +216,11 @@ export interface ElectronAPI {
     cwd: string;
     sessionId: string;
   }) => Promise<IpcResponse<string>>;
+
+  // Artifacts
+  artifactGetAll: (taskId: string) => Promise<IpcResponse<Artifact[]>>;
+  artifactDelete: (id: string) => Promise<IpcResponse<void>>;
+  onArtifactAdded: (callback: (data: { taskId: string; artifact: Artifact }) => void) => () => void;
 
   // Git detection
   detectGit: (

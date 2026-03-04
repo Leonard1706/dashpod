@@ -9,6 +9,7 @@ interface BoardColumnProps {
   tasks: Task[];
   taskActivity: Record<string, 'busy' | 'idle' | 'waiting'>;
   activityChangedAt: Record<string, number>;
+  artifactCounts?: Record<string, number>;
   gitRemote?: string | null;
   dragTaskId: string | null;
   isDropTarget: boolean;
@@ -28,6 +29,7 @@ export function BoardColumn({
   tasks,
   taskActivity,
   activityChangedAt,
+  artifactCounts = {},
   gitRemote,
   dragTaskId,
   isDropTarget,
@@ -115,6 +117,7 @@ export function BoardColumn({
               activity={taskActivity[task.id]}
               activityChangedAt={activityChangedAt[task.id]}
               gitRemote={gitRemote}
+              artifactCount={artifactCounts[task.id] ?? 0}
               isDragging={dragTaskId === task.id}
               onDragStart={(e) => onDragStart(e, task.id)}
               onDragEnd={onDragEnd}

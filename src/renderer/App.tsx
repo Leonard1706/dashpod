@@ -26,6 +26,7 @@ import type {
   DiffResult,
   GithubIssue,
   RemoteControlState,
+  Artifact,
 } from '../shared/types';
 import { loadKeybindings, saveKeybindings, matchesBinding } from './keybindings';
 import type { KeyBindingMap } from './keybindings';
@@ -115,6 +116,11 @@ export function App() {
   >({});
   const [remoteControlModalPtyId, setRemoteControlModalPtyId] = useState<string | null>(null);
 
+  // Artifact state — keyed by task ID
+  const [taskArtifacts, setTaskArtifacts] = useState<Record<string, Artifact[]>>({});
+  // Track artifact counts per task for board card badges
+  const [artifactCounts, setArtifactCounts] = useState<Record<string, number>>({});
+
   const notificationSoundRef = useRef(notificationSound);
   useEffect(() => {
     notificationSoundRef.current = notificationSound;
@@ -193,6 +199,48 @@ export function App() {
       if (data.projectId) {
         loadTasksForProject(data.projectId);
       }
+    });
+  }, []);
+
+  // Load artifacts for active task
+  useEffect(() => {
+    if (!activeTaskId) return;
+    window.electronAPI.artifactGetAll(activeTaskId).then((resp) => {
+      if (resp.success && resp.data) {
+        setTaskArtifacts((prev) => ({ ...prev, [activeTaskId]: resp.data! }));
+        setArtifactCounts((prev) => ({ ...prev, [activeTaskId]: resp.data!.length }));
+      }
+    });
+  }, [activeTaskId]);
+
+  // Load artifact counts for all tasks in the active project (for board badges)
+  useEffect(() => {
+    if (!activeProjectId) return;
+    const projectTasks = tasksByProject[activeProjectId] ?? [];
+    for (const task of projectTasks) {
+      window.electronAPI.artifactGetAll(task.id).then((resp) => {
+        if (resp.success && resp.data) {
+          setArtifactCounts((prev) => {
+            if (prev[task.id] === resp.data!.length) return prev;
+            return { ...prev, [task.id]: resp.data!.length };
+          });
+        }
+      });
+    }
+  }, [activeProjectId, tasksByProject]);
+
+  // Listen for new artifacts from agent hooks
+  useEffect(() => {
+    return window.electronAPI.onArtifactAdded((data) => {
+      const { taskId, artifact } = data as { taskId: string; artifact: Artifact };
+      setTaskArtifacts((prev) => ({
+        ...prev,
+        [taskId]: [...(prev[taskId] ?? []), artifact],
+      }));
+      setArtifactCounts((prev) => ({
+        ...prev,
+        [taskId]: (prev[taskId] ?? 0) + 1,
+      }));
     });
   }, []);
 
@@ -1111,6 +1159,27 @@ export function App() {
     await window.electronAPI.updateTaskDescription({ id: taskId, description });
   }
 
+  async function handleDeleteArtifact(artifactId: string) {
+    const resp = await window.electronAPI.artifactDelete(artifactId);
+    if (resp.success) {
+      setTaskArtifacts((prev) => {
+        const updated: typeof prev = {};
+        for (const [tid, arts] of Object.entries(prev)) {
+          updated[tid] = arts.filter((a) => a.id !== artifactId);
+        }
+        return updated;
+      });
+      setArtifactCounts((prev) => {
+        const updated: typeof prev = {};
+        for (const [tid, count] of Object.entries(prev)) {
+          const remaining = (taskArtifacts[tid] ?? []).filter((a) => a.id !== artifactId).length;
+          updated[tid] = remaining;
+        }
+        return updated;
+      });
+    }
+  }
+
   function handleBoardCardClick(taskId: string) {
     setActiveTaskId(taskId);
   }
@@ -1283,6 +1352,7 @@ export function App() {
               tasks={activeProjectTasks}
               taskActivity={taskActivity}
               activityChangedAt={activityChangedAt}
+              artifactCounts={artifactCounts}
               onMoveTask={handleMoveTask}
               onCardClick={handleBoardCardClick}
               onNewTask={() => {
@@ -1325,6 +1395,7 @@ export function App() {
                 activeTaskId={activeTaskId}
                 taskActivity={taskActivity}
                 remoteControlStates={remoteControlStates}
+                artifacts={activeTaskId ? (taskArtifacts[activeTaskId] ?? []) : []}
                 onSelectTask={setActiveTaskId}
                 onEnableRemoteControl={(taskId) => setRemoteControlModalPtyId(taskId)}
                 onBackToBoard={handleBackToBoard}
@@ -1332,6 +1403,7 @@ export function App() {
                 onStartPlanning={handleStartPlanning}
                 onUpdateTaskName={handleUpdateTaskName}
                 onUpdateTaskDescription={handleUpdateTaskDescription}
+                onDeleteArtifact={handleDeleteArtifact}
               />
             </ShellDrawerWrapper>
           )}

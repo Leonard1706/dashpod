@@ -14,6 +14,7 @@ interface BoardViewProps {
   tasks: Task[];
   taskActivity: Record<string, 'busy' | 'idle' | 'waiting'>;
   activityChangedAt: Record<string, number>;
+  artifactCounts?: Record<string, number>;
   onMoveTask: (taskId: string, stage: TaskStage, index: number) => void;
   onCardClick: (taskId: string) => void;
   onNewTask: () => void;
@@ -37,6 +38,7 @@ export function BoardView({
   onArchiveTask,
   onDeleteTask,
   onImportIssues,
+  artifactCounts = {},
   onQuickAddBacklog,
   ghAvailable = false,
 }: BoardViewProps) {
@@ -160,6 +162,7 @@ export function BoardView({
               tasks={tasksByStage[key]}
               taskActivity={taskActivity}
               activityChangedAt={activityChangedAt}
+              artifactCounts={artifactCounts}
               gitRemote={project?.gitRemote}
               dragTaskId={drag.taskId}
               isDropTarget={drag.taskId !== null && drag.overColumn === key}

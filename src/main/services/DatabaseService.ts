@@ -2,8 +2,8 @@ import { eq, desc } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { initDb, getDb, getRawDb } from '../db/client';
 import { runMigrations } from '../db/migrate';
-import { projects, tasks, conversations } from '../db/schema';
-import type { Project, Task, Conversation, TaskStage } from '@shared/types';
+import { projects, tasks, conversations, artifacts } from '../db/schema';
+import type { Project, Task, Conversation, TaskStage, Artifact, ArtifactType } from '@shared/types';
 
 export class DatabaseService {
   private static initialized = false;
@@ -203,6 +203,56 @@ export class DatabaseService {
     return this.mapConversation(rows[0]);
   }
 
+  // ── Artifacts ──────────────────────────────────────────────
+
+  static getArtifacts(taskId: string): Artifact[] {
+    const db = getDb();
+    const rows = db.select().from(artifacts).where(eq(artifacts.taskId, taskId)).all();
+    return rows.map(this.mapArtifact);
+  }
+
+  static saveArtifact(data: {
+    id: string;
+    taskId: string;
+    name: string;
+    type: ArtifactType;
+    filePath: string;
+    thumbnailPath?: string | null;
+    mimeType?: string | null;
+    sizeBytes?: number | null;
+  }): Artifact {
+    const db = getDb();
+    const now = new Date().toISOString();
+
+    db.insert(artifacts)
+      .values({
+        id: data.id,
+        taskId: data.taskId,
+        name: data.name,
+        type: data.type,
+        filePath: data.filePath,
+        thumbnailPath: data.thumbnailPath ?? null,
+        mimeType: data.mimeType ?? null,
+        sizeBytes: data.sizeBytes ?? null,
+        createdAt: now,
+      })
+      .run();
+
+    const rows = db.select().from(artifacts).where(eq(artifacts.id, data.id)).all();
+    return this.mapArtifact(rows[0]);
+  }
+
+  static deleteArtifact(id: string): void {
+    const db = getDb();
+    db.delete(artifacts).where(eq(artifacts.id, id)).run();
+  }
+
+  static getArtifact(id: string): Artifact | null {
+    const db = getDb();
+    const row = db.select().from(artifacts).where(eq(artifacts.id, id)).get();
+    return row ? this.mapArtifact(row) : null;
+  }
+
   // ── Mappers ──────────────────────────────────────────────
 
   private static mapProject(row: typeof projects.$inferSelect): Project {
@@ -271,6 +321,20 @@ export class DatabaseService {
       archivedAt: row.archivedAt,
       createdAt: row.createdAt ?? '',
       updatedAt: row.updatedAt ?? '',
+    };
+  }
+
+  private static mapArtifact(row: typeof artifacts.$inferSelect): Artifact {
+    return {
+      id: row.id,
+      taskId: row.taskId,
+      name: row.name,
+      type: row.type as ArtifactType,
+      filePath: row.filePath,
+      thumbnailPath: row.thumbnailPath,
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      createdAt: row.createdAt ?? '',
     };
   }
 

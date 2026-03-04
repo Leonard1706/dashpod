@@ -46,6 +46,26 @@ export const tasks = sqliteTable(
   }),
 );
 
+export const artifacts = sqliteTable(
+  'artifacts',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    filePath: text('file_path').notNull(),
+    thumbnailPath: text('thumbnail_path'),
+    mimeType: text('mime_type'),
+    sizeBytes: integer('size_bytes'),
+    createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    taskIdIdx: index('idx_artifacts_task_id').on(table.taskId),
+  }),
+);
+
 export const conversations = sqliteTable(
   'conversations',
   {

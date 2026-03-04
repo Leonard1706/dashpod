@@ -7,16 +7,21 @@ import {
   ChevronRight,
   Github,
   Loader2,
+  X,
+  Image,
 } from 'lucide-react';
-import type { Project, Task, GithubIssue } from '../../shared/types';
+import type { Project, Task, GithubIssue, Artifact } from '../../shared/types';
+import { ArtifactLightbox } from './ArtifactLightbox';
 
 interface BacklogDetailViewProps {
   task: Task;
   project: Project;
+  artifacts?: Artifact[];
   onBackToBoard: () => void;
   onStartPlanning: (taskId: string) => void;
   onUpdateName: (taskId: string, name: string) => void;
   onUpdateDescription: (taskId: string, description: string) => void;
+  onDeleteArtifact?: (id: string) => void;
 }
 
 function issueUrl(remote: string | null, num: number): string | null {
@@ -94,10 +99,12 @@ function IssueCard({ issue, gitRemote }: { issue: GithubIssue; gitRemote: string
 export function BacklogDetailView({
   task,
   project,
+  artifacts = [],
   onBackToBoard,
   onStartPlanning,
   onUpdateName,
   onUpdateDescription,
+  onDeleteArtifact,
 }: BacklogDetailViewProps) {
   const [name, setName] = useState(task.name);
   const [description, setDescription] = useState(task.description ?? '');
@@ -184,6 +191,8 @@ export function BacklogDetailView({
     }
   }, [task.id, task.linkedIssuesData]);
 
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
   const issues = task.linkedIssuesData ?? fetchedIssues;
 
   return (
@@ -236,6 +245,53 @@ export function BacklogDetailView({
               placeholder="Add notes, context, or instructions for the agent..."
             />
           </div>
+
+          {/* Artifacts */}
+          {artifacts.length > 0 && (
+            <div>
+              <label className="block text-[11px] font-medium text-muted-foreground/60 uppercase tracking-wider mb-1.5">
+                Artifacts
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {artifacts.map((artifact, i) => (
+                  <div
+                    key={artifact.id}
+                    className="group relative rounded-lg overflow-hidden border border-border/60 bg-[hsl(var(--surface-1))] cursor-pointer hover:border-border transition-colors"
+                    onClick={() => setLightboxIndex(i)}
+                  >
+                    {artifact.thumbnailPath || artifact.mimeType?.startsWith('image/') ? (
+                      <img
+                        src={`dash-artifact://${artifact.thumbnailPath || artifact.filePath}`}
+                        alt={artifact.name}
+                        className="w-full h-24 object-cover"
+                        draggable={false}
+                      />
+                    ) : (
+                      <div className="w-full h-24 flex items-center justify-center bg-accent/30">
+                        <Image size={24} className="text-muted-foreground/30" />
+                      </div>
+                    )}
+                    <div className="px-2 py-1.5">
+                      <p className="text-[11px] text-foreground truncate">{artifact.name}</p>
+                      <p className="text-[9px] text-muted-foreground/40">{artifact.type}</p>
+                    </div>
+                    {onDeleteArtifact && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteArtifact(artifact.id);
+                        }}
+                        className="absolute top-1 right-1 p-1 rounded bg-black/60 text-white/70 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                        title="Delete artifact"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Linked Issues */}
           {issues.length > 0 && (
@@ -291,6 +347,15 @@ export function BacklogDetailView({
           </button>
         </div>
       </div>
+
+      {lightboxIndex !== null && artifacts.length > 0 && (
+        <ArtifactLightbox
+          artifacts={artifacts}
+          currentIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+          onNavigate={setLightboxIndex}
+        />
+      )}
     </div>
   );
 }

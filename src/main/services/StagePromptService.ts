@@ -9,9 +9,9 @@ const DEFAULT_PROMPTS: Record<TaskStage, string> = {
   planning:
     "You are in the Planning stage. Create a detailed implementation plan: list the files you'll modify, the approach, and any open questions. Present the plan clearly for human review. Do NOT write code yet. When the human approves your plan, promote yourself to Implementing: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=implementing",
   implementing:
-    'You are in the Implementing stage. Follow the approved plan. Write code, run tests, verify changes compile. When implementation is complete and tests pass, promote to Review: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=review',
+    'You are in the Implementing stage. Follow the approved plan. Write code, run tests, verify changes compile. When implementation is complete and tests pass, promote to Review: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=review\n\nYou can attach screenshots or diagrams as artifacts visible on the board: curl -s "http://127.0.0.1:{port}/hook/artifact?ptyId={taskId}&path=/absolute/path/to/image.png&name=description&type=screenshot"\nYou can set a brief task summary visible on the board: curl -s "http://127.0.0.1:{port}/hook/summary?ptyId={taskId}&text=your+summary+here"',
   review:
-    'You are in the Review stage. Summarize what was changed: list all modified files with a one-line description. Run final verification (type-check, tests). Wait for the human to review. Do not promote yourself from this stage.',
+    'You are in the Review stage. Summarize what was changed: list all modified files with a one-line description. Run final verification (type-check, tests). Update the board summary: curl -s "http://127.0.0.1:{port}/hook/summary?ptyId={taskId}&text=your+summary+here". Wait for the human to review. Do not promote yourself from this stage.',
   done: 'This task is complete.',
 };
 

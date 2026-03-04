@@ -101,6 +101,22 @@ export function runMigrations(): void {
     /* already exists */
   }
 
+  // Artifacts table
+  rawDb.exec(`
+    CREATE TABLE IF NOT EXISTS artifacts (
+      id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      thumbnail_path TEXT,
+      mime_type TEXT,
+      size_bytes INTEGER,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+  rawDb.exec(`CREATE INDEX IF NOT EXISTS idx_artifacts_task_id ON artifacts(task_id);`);
+
   // Remap old stage values to new ones
   rawDb.exec(`UPDATE tasks SET stage = 'planning' WHERE stage = 'needs_clarification'`);
   rawDb.exec(`UPDATE tasks SET stage = 'done' WHERE stage = 'deployed'`);

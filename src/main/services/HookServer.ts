@@ -7,6 +7,7 @@ import { tasks } from '../db/schema';
 import { TASK_STAGES } from '@shared/types';
 import type { TaskStage } from '@shared/types';
 import { StagePromptService } from './StagePromptService';
+import { ArtifactStorageService } from './ArtifactStorageService';
 import { writePty } from './ptyManager';
 
 class HookServerImpl {
@@ -178,6 +179,37 @@ class HookServerImpl {
               console.error('[HookServer] Summary update failed:', err);
               res.writeHead(500);
               res.end('error');
+            }
+            return;
+          }
+          if (url.pathname === '/hook/artifact') {
+            const filePath = url.searchParams.get('path');
+            const name = url.searchParams.get('name') || undefined;
+            const type = (url.searchParams.get('type') || 'image') as
+              | 'screenshot'
+              | 'image'
+              | 'diagram';
+            if (!filePath) {
+              res.writeHead(400);
+              res.end('Missing path parameter');
+              return;
+            }
+            console.error(`[HookServer] Artifact hook fired for ptyId=${ptyId} path=${filePath}`);
+            try {
+              const artifact = ArtifactStorageService.storeFile(ptyId, filePath, name, type);
+              const win = BrowserWindow.getAllWindows()[0];
+              if (win && !win.isDestroyed()) {
+                win.webContents.send('app:artifactAdded', {
+                  taskId: ptyId,
+                  artifact,
+                });
+              }
+              res.writeHead(200);
+              res.end(JSON.stringify({ ok: true, id: artifact.id }));
+            } catch (err) {
+              console.error('[HookServer] Artifact store failed:', err);
+              res.writeHead(500);
+              res.end(String(err));
             }
             return;
           }
