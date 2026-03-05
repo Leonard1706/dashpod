@@ -7,6 +7,7 @@ import { registerGithubIpc } from './githubIpc';
 import { registerStagePromptIpc } from './stagePromptIpc';
 import { registerTranscriptIpc } from './transcriptIpc';
 import { registerArtifactIpc } from './artifactIpc';
+import { registerAutoUpdateIpc } from './autoUpdateIpc';
 
 export function registerAllIpc(): void {
   registerAppIpc();
@@ -18,4 +19,5 @@ export function registerAllIpc(): void {
   registerStagePromptIpc();
   registerTranscriptIpc();
   registerArtifactIpc();
+  registerAutoUpdateIpc();
 }
