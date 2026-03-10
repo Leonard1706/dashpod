@@ -798,6 +798,7 @@ export function App() {
       linkedIssuesData: linkedIssues ?? null,
       description: description ?? null,
       stage: 'planning' as TaskStage,
+      branchCreatedByDash: useWorktree && !!worktreeInfo,
     });
 
     if (saveResp.success && saveResp.data) {

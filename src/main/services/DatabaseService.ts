@@ -102,6 +102,7 @@ export class DatabaseService {
         description: data.description ?? null,
         stage: data.stage ?? 'planning',
         stageOrder: data.stageOrder ?? 0,
+        branchCreatedByDash: data.branchCreatedByDash ?? false,
         createdAt: now,
         updatedAt: now,
       })
@@ -120,6 +121,7 @@ export class DatabaseService {
           description: data.description ?? null,
           stage: data.stage ?? 'planning',
           stageOrder: data.stageOrder ?? 0,
+          branchCreatedByDash: data.branchCreatedByDash ?? false,
           updatedAt: now,
         },
       })
@@ -323,6 +325,7 @@ export class DatabaseService {
       summary: row.summary ?? null,
       description: row.description ?? null,
       linkedIssuesData,
+      branchCreatedByDash: row.branchCreatedByDash ?? false,
       archivedAt: row.archivedAt,
       createdAt: row.createdAt ?? '',
       updatedAt: row.updatedAt ?? '',

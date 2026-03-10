@@ -34,6 +34,7 @@ export interface Task {
   summary: string | null;
   description: string | null;
   linkedIssuesData: GithubIssue[] | null;
+  branchCreatedByDash: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

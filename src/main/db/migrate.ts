@@ -96,6 +96,12 @@ export function runMigrations(): void {
   }
 
   try {
+    rawDb.exec(`ALTER TABLE tasks ADD COLUMN branch_created_by_dash INTEGER DEFAULT 0`);
+  } catch {
+    /* already exists */
+  }
+
+  try {
     rawDb.exec(`ALTER TABLE tasks ADD COLUMN linked_issues_data TEXT`);
   } catch {
     /* already exists */
