@@ -223,12 +223,7 @@ export class GitService {
     // Filter out Dash-managed hook files (not user content).
     // Git may report individual files or the whole .claude/ directory
     // (when untracked with --untracked-files=normal).
-    const dashManagedFiles = new Set([
-      '.claude/',
-      '.claude/settings.local.json',
-      '.claude/task-context.json',
-    ]);
-    const filtered = files.filter((f) => !dashManagedFiles.has(f.path));
+    const filtered = files.filter((f) => !this.isDashManagedPath(f.path));
 
     // Get numstat for addition/deletion counts
     await this.enrichWithNumstat(cwd, filtered);
@@ -341,7 +336,7 @@ export class GitService {
    * Stage all files.
    */
   static async stageAll(cwd: string): Promise<void> {
-    await git(cwd, ['add', '-A']);
+    await git(cwd, ['add', '-A', '--', '.', ':(exclude).claude', ':(exclude).dash/tasks']);
   }
 
   /**
@@ -370,6 +365,18 @@ export class GitService {
     } else {
       await git(cwd, ['checkout', 'HEAD', '--', filePath]);
     }
+  }
+
+  private static isDashManagedPath(filePath: string): boolean {
+    return (
+      filePath === '.claude/' ||
+      filePath === '.claude/settings.local.json' ||
+      filePath === '.claude/task-context.json' ||
+      filePath === '.dash/' ||
+      filePath === '.dash' ||
+      filePath === '.dash/tasks/' ||
+      filePath.startsWith('.dash/tasks/')
+    );
   }
 
   /**

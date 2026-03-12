@@ -139,7 +139,8 @@ export function StageConfigPopover({
 
         <div className="text-[10px] text-muted-foreground/40 mt-1.5">
           Use <code className="px-1 rounded bg-accent/40 text-[9px]">{'{port}'}</code> and{' '}
-          <code className="px-1 rounded bg-accent/40 text-[9px]">{'{taskId}'}</code> as
+          <code className="px-1 rounded bg-accent/40 text-[9px]">{'{taskId}'}</code>, and{' '}
+          <code className="px-1 rounded bg-accent/40 text-[9px]">{'{taskStatePath}'}</code> as
           placeholders. Stored at{' '}
           <code className="px-1 rounded bg-accent/40 text-[9px]">
             .dash/stage-prompts/{stage}.md

@@ -6,6 +6,7 @@ import { getDb } from '../db/client';
 import { tasks } from '../db/schema';
 import { TASK_STAGES } from '@shared/types';
 import type { TaskStage } from '@shared/types';
+import { DatabaseService } from './DatabaseService';
 import { StagePromptService } from './StagePromptService';
 import { ArtifactStorageService } from './ArtifactStorageService';
 import { writePty } from './ptyManager';
@@ -104,17 +105,8 @@ class HookServerImpl {
             }
             console.error(`[HookServer] Stage hook fired for ptyId=${ptyId} stage=${stage}`);
             try {
-              const db = getDb();
-              db.update(tasks)
-                .set({ stage, updatedAt: new Date().toISOString() })
-                .where(eq(tasks.id, ptyId))
-                .run();
-              // Look up the task's projectId and path to broadcast + inject prompt
-              const task = db
-                .select({ projectId: tasks.projectId, path: tasks.path })
-                .from(tasks)
-                .where(eq(tasks.id, ptyId))
-                .get();
+              DatabaseService.updateTaskStage(ptyId, stage, 0);
+              const task = DatabaseService.getTask(ptyId);
               // Broadcast to renderer so the board updates live
               const win = BrowserWindow.getAllWindows()[0];
               if (win && !win.isDestroyed()) {
@@ -155,16 +147,8 @@ class HookServerImpl {
               `[HookServer] Summary hook fired for ptyId=${ptyId} text="${summary.slice(0, 50)}..."`,
             );
             try {
-              const db = getDb();
-              db.update(tasks)
-                .set({ summary, updatedAt: new Date().toISOString() })
-                .where(eq(tasks.id, ptyId))
-                .run();
-              const task = db
-                .select({ projectId: tasks.projectId })
-                .from(tasks)
-                .where(eq(tasks.id, ptyId))
-                .get();
+              DatabaseService.updateTaskSummary(ptyId, summary);
+              const task = DatabaseService.getTask(ptyId);
               const win = BrowserWindow.getAllWindows()[0];
               if (win && !win.isDestroyed()) {
                 win.webContents.send('app:taskSummaryChanged', {

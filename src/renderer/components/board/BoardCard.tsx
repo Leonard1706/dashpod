@@ -26,6 +26,7 @@ interface BoardCardProps {
   activityChangedAt?: number;
   gitRemote?: string | null;
   artifactCount?: number;
+  subLabel?: string;
   isDragging: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
@@ -39,6 +40,7 @@ export function BoardCard({
   activityChangedAt,
   gitRemote,
   artifactCount = 0,
+  subLabel,
   isDragging,
   onDragStart,
   onDragEnd,
@@ -75,7 +77,16 @@ export function BoardCard({
       }`}
     >
       <div className="px-3 py-2.5">
-        <p className="text-[13px] font-medium text-foreground truncate">{task.name}</p>
+        <div className="flex items-start gap-2">
+          <p className="text-[13px] font-medium text-foreground truncate flex-1 min-w-0">
+            {task.name}
+          </p>
+          {subLabel && (
+            <span className="px-1.5 py-0.5 rounded-full bg-accent/70 text-[9px] font-medium uppercase tracking-wide text-muted-foreground/80 flex-shrink-0">
+              {subLabel}
+            </span>
+          )}
+        </div>
         {task.branch && (
           <div className="flex items-center gap-1.5 mt-1">
             <GitBranch size={11} strokeWidth={1.8} className="text-muted-foreground/60" />

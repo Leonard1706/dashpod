@@ -4,6 +4,7 @@ import { initDb, getDb, getRawDb } from '../db/client';
 import { runMigrations } from '../db/migrate';
 import { projects, tasks, conversations, artifacts } from '../db/schema';
 import type { Project, Task, Conversation, TaskStage, Artifact, ArtifactType } from '@shared/types';
+import { AgentStateService } from './AgentStateService';
 
 export class DatabaseService {
   private static initialized = false;
@@ -75,6 +76,12 @@ export class DatabaseService {
     return rows.map(this.mapTask);
   }
 
+  static getTask(id: string): Task | null {
+    const db = getDb();
+    const row = db.select().from(tasks).where(eq(tasks.id, id)).get();
+    return row ? this.mapTask(row) : null;
+  }
+
   static saveTask(
     data: Partial<Task> & { projectId: string; name: string; branch: string; path: string },
   ): Task {
@@ -128,7 +135,9 @@ export class DatabaseService {
       .run();
 
     const rows = db.select().from(tasks).where(eq(tasks.id, id)).all();
-    return this.mapTask(rows[0]);
+    const task = this.mapTask(rows[0]);
+    this.syncAgentState(task);
+    return task;
   }
 
   static deleteTask(id: string): void {
@@ -158,6 +167,7 @@ export class DatabaseService {
       .set({ stage, stageOrder, updatedAt: new Date().toISOString() })
       .where(eq(tasks.id, id))
       .run();
+    this.syncAgentStateById(id);
   }
 
   static reorderTasksInStage(updates: { id: string; stageOrder: number }[]): void {
@@ -281,6 +291,7 @@ export class DatabaseService {
       .set({ description, updatedAt: new Date().toISOString() })
       .where(eq(tasks.id, id))
       .run();
+    this.syncAgentStateById(id);
   }
 
   static updateTaskName(id: string, name: string): void {
@@ -289,6 +300,16 @@ export class DatabaseService {
       .set({ name, updatedAt: new Date().toISOString() })
       .where(eq(tasks.id, id))
       .run();
+    this.syncAgentStateById(id);
+  }
+
+  static updateTaskSummary(id: string, summary: string): void {
+    const db = getDb();
+    db.update(tasks)
+      .set({ summary, updatedAt: new Date().toISOString() })
+      .where(eq(tasks.id, id))
+      .run();
+    this.syncAgentStateById(id);
   }
 
   private static mapTask(row: typeof tasks.$inferSelect): Task {
@@ -357,5 +378,22 @@ export class DatabaseService {
       createdAt: row.createdAt ?? '',
       updatedAt: row.updatedAt ?? '',
     };
+  }
+
+  private static syncAgentStateById(id: string): void {
+    const task = this.getTask(id);
+    if (task) {
+      this.syncAgentState(task);
+    }
+  }
+
+  private static syncAgentState(task: Task): void {
+    const db = getDb();
+    const project = db
+      .select({ gitRemote: projects.gitRemote })
+      .from(projects)
+      .where(eq(projects.id, task.projectId))
+      .get();
+    AgentStateService.writeTaskState(task, { gitRemote: project?.gitRemote ?? null });
   }
 }

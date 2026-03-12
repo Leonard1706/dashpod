@@ -1,14 +1,15 @@
 import { useState, useCallback, useRef } from 'react';
-import type { TaskStage } from '../../../shared/types';
 
-export interface DragState {
+export interface DragState<TColumn extends string = string> {
   taskId: string | null;
-  overColumn: TaskStage | null;
+  overColumn: TColumn | null;
   overIndex: number | null;
 }
 
-export function useBoardDnd(onMove: (taskId: string, stage: TaskStage, index: number) => void) {
-  const [drag, setDrag] = useState<DragState>({
+export function useBoardDnd<TColumn extends string>(
+  onMove: (taskId: string, stage: TColumn, index: number) => void,
+) {
+  const [drag, setDrag] = useState<DragState<TColumn>>({
     taskId: null,
     overColumn: null,
     overIndex: null,
@@ -22,7 +23,7 @@ export function useBoardDnd(onMove: (taskId: string, stage: TaskStage, index: nu
     setDrag({ taskId, overColumn: null, overIndex: null });
   }, []);
 
-  const handleDragOver = useCallback((e: React.DragEvent, column: TaskStage, index: number) => {
+  const handleDragOver = useCallback((e: React.DragEvent, column: TColumn, index: number) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     const cur = dragRef.current;
@@ -31,7 +32,7 @@ export function useBoardDnd(onMove: (taskId: string, stage: TaskStage, index: nu
     }
   }, []);
 
-  const handleColumnDragOver = useCallback((e: React.DragEvent, column: TaskStage) => {
+  const handleColumnDragOver = useCallback((e: React.DragEvent, column: TColumn) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     const cur = dragRef.current;
@@ -41,7 +42,7 @@ export function useBoardDnd(onMove: (taskId: string, stage: TaskStage, index: nu
   }, []);
 
   const handleDrop = useCallback(
-    (e: React.DragEvent, column: TaskStage, index: number) => {
+    (e: React.DragEvent, column: TColumn, index: number) => {
       e.preventDefault();
       const taskId = e.dataTransfer.getData('text/plain');
       if (taskId) {

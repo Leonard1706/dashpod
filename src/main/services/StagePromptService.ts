@@ -1,18 +1,19 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { TaskStage } from '@shared/types';
+import { AgentStateService } from './AgentStateService';
 import { hookServer } from './HookServer';
 
 const DEFAULT_PROMPTS: Record<TaskStage, string> = {
   backlog:
-    'This task is in the backlog. Read the linked issues and task description. Wait for the human to move you to Planning before starting work.',
+    'This task is in the backlog. Re-read {taskStatePath}. Wait for the human to move you to Planning before starting work.',
   planning:
-    "You are in the Planning stage. Create a detailed implementation plan: list the files you'll modify, the approach, and any open questions. Present the plan clearly for human review. Do NOT write code yet. When the human approves your plan, promote yourself to Implementing: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=implementing",
+    "You are in the Planning stage. Re-read {taskStatePath}; it is the durable Dash task contract if context is compacted. Create a detailed implementation plan: list the files you'll modify, the approach, any risks, and open questions. Present the plan clearly for human review. Do NOT write code yet. When the human approves your plan inside this Claude session, promote yourself to Implementing: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=implementing",
   implementing:
-    'You are in the Implementing stage. Follow the approved plan. Write code, run tests, verify changes compile. When implementation is complete and tests pass, promote to Review: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=review\n\nYou can attach screenshots or diagrams as artifacts visible on the board: curl -s "http://127.0.0.1:{port}/hook/artifact?ptyId={taskId}&path=/absolute/path/to/image.png&name=description&type=screenshot"\nYou can set a brief task summary visible on the board: curl -s "http://127.0.0.1:{port}/hook/summary?ptyId={taskId}&text=your+summary+here"',
+    'You are in the Implementing stage. Re-read {taskStatePath}; it is the durable Dash task contract if context is compacted. Follow the approved plan. Write code, run targeted tests, and verify the change. Create artifacts when useful, especially for UI, flows, or diagrams. Keep the board summary current. When implementation is complete and verified, promote to Review: curl -s http://127.0.0.1:{port}/hook/stage?ptyId={taskId}\\&stage=review\n\nYou can attach screenshots or diagrams as artifacts visible on the board: curl -s "http://127.0.0.1:{port}/hook/artifact?ptyId={taskId}&path=/absolute/path/to/image.png&name=description&type=screenshot"\nYou can set a brief task summary visible on the board: curl -s "http://127.0.0.1:{port}/hook/summary?ptyId={taskId}&text=your+summary+here"',
   review:
-    'You are in the Review stage. Summarize what was changed: list all modified files with a one-line description. Run final verification (type-check, tests). Update the board summary: curl -s "http://127.0.0.1:{port}/hook/summary?ptyId={taskId}&text=your+summary+here". Wait for the human to review. Do not promote yourself from this stage.',
-  done: 'This task is complete.',
+    'You are in the Review stage. Re-read {taskStatePath}; it is the durable Dash task contract if context is compacted. Summarize what was changed: list all modified files with a one-line description. Run final verification (type-check, tests). Update the board summary: curl -s "http://127.0.0.1:{port}/hook/summary?ptyId={taskId}&text=your+summary+here". Wait for the human to review. Do not promote yourself from this stage or move to Done.',
+  done: 'This task is complete. Done is human-owned.',
 };
 
 function promptDir(projectPath: string): string {
@@ -66,6 +67,9 @@ export class StagePromptService {
   /** Template {port} and {taskId} placeholders in a stage prompt. */
   static template(prompt: string, taskId: string): string {
     const port = hookServer.port;
-    return prompt.replace(/\{port\}/g, String(port)).replace(/\{taskId\}/g, taskId);
+    return prompt
+      .replace(/\{port\}/g, String(port))
+      .replace(/\{taskId\}/g, taskId)
+      .replace(/\{taskStatePath\}/g, AgentStateService.taskStateRelativePath(taskId));
   }
 }

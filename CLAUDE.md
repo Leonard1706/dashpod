@@ -4,6 +4,18 @@
 
 Electron desktop app for running Claude Code across multiple projects, each task in its own git worktree. xterm.js + node-pty terminals, SQLite + Drizzle ORM, React 18 UI. macOS arm64 only.
 
+## Dash Lifecycle Contract
+
+- Dash has internal task stages: `backlog -> planning -> implementing -> review -> done`.
+- On the human-facing board, `planning` and `implementing` are grouped as `Working`.
+- The durable task contract lives in `.dash/tasks/<taskId>.md`. Re-read that file after context compaction or if task state is unclear.
+- `planning`: create the plan only. Do not write code yet.
+- When the human approves the plan inside Claude, promote to `implementing` using the hook command provided in the task state file.
+- `implementing`: execute the approved plan, run targeted verification, create artifacts when useful, and keep the board summary current.
+- When implementation is actually complete and verified, promote to `review` using the hook command in the task state file.
+- `review`: summarize the work, run final verification, update the board summary, and wait for human review.
+- `done` is human-owned. Do not promote yourself to `done`.
+
 ## Commands
 
 ```bash

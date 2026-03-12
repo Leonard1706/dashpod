@@ -4,13 +4,14 @@ import { BoardCard } from './BoardCard';
 import type { Task, TaskStage } from '../../../shared/types';
 
 interface BoardColumnProps {
-  stage: TaskStage;
+  columnKey: string;
   label: string;
   tasks: Task[];
   taskActivity: Record<string, 'busy' | 'idle' | 'waiting'>;
   activityChangedAt: Record<string, number>;
   artifactCounts?: Record<string, number>;
   gitRemote?: string | null;
+  getTaskSubLabel?: (task: Task) => string | undefined;
   dragTaskId: string | null;
   isDropTarget: boolean;
   onDragStart: (e: React.DragEvent, taskId: string) => void;
@@ -20,17 +21,19 @@ interface BoardColumnProps {
   onDrop: (e: React.DragEvent, index: number) => void;
   onCardClick: (taskId: string) => void;
   onConfigureStage?: (stage: TaskStage, rect: DOMRect) => void;
+  configOptions?: { stage: TaskStage; label: string }[];
   onQuickAdd?: (name: string, description?: string) => void;
 }
 
 export function BoardColumn({
-  stage,
+  columnKey,
   label,
   tasks,
   taskActivity,
   activityChangedAt,
   artifactCounts = {},
   gitRemote,
+  getTaskSubLabel,
   dragTaskId,
   isDropTarget,
   onDragStart,
@@ -40,6 +43,7 @@ export function BoardColumn({
   onDrop,
   onCardClick,
   onConfigureStage,
+  configOptions = [],
   onQuickAdd,
 }: BoardColumnProps) {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -89,17 +93,35 @@ export function BoardColumn({
           {label}
         </span>
         <span className="text-[11px] text-muted-foreground/50 font-medium">{tasks.length}</span>
-        {onConfigureStage && (
-          <button
-            onClick={(e) => {
-              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              onConfigureStage(stage, rect);
-            }}
-            className="ml-auto p-0.5 rounded text-muted-foreground/30 hover:text-foreground hover:bg-accent/60 transition-colors opacity-0 group-hover:opacity-100"
-            title="Configure stage prompt"
-          >
-            <Settings2 size={12} strokeWidth={1.8} />
-          </button>
+        {onConfigureStage && configOptions.length > 0 && (
+          <div className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            {configOptions.length === 1 ? (
+              <button
+                onClick={(e) => {
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  onConfigureStage(configOptions[0].stage, rect);
+                }}
+                className="p-0.5 rounded text-muted-foreground/30 hover:text-foreground hover:bg-accent/60 transition-colors"
+                title={`Configure ${configOptions[0].label.toLowerCase()} prompt`}
+              >
+                <Settings2 size={12} strokeWidth={1.8} />
+              </button>
+            ) : (
+              configOptions.map((option) => (
+                <button
+                  key={option.stage}
+                  onClick={(e) => {
+                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    onConfigureStage(option.stage, rect);
+                  }}
+                  className="px-1.5 py-0.5 rounded text-[9px] font-medium uppercase tracking-wide text-muted-foreground/50 hover:text-foreground hover:bg-accent/60 transition-colors"
+                  title={`Configure ${option.label.toLowerCase()} prompt`}
+                >
+                  {option.label}
+                </button>
+              ))
+            )}
+          </div>
         )}
       </div>
 
@@ -118,6 +140,7 @@ export function BoardColumn({
               activityChangedAt={activityChangedAt[task.id]}
               gitRemote={gitRemote}
               artifactCount={artifactCounts[task.id] ?? 0}
+              subLabel={getTaskSubLabel?.(task)}
               isDragging={dragTaskId === task.id}
               onDragStart={(e) => onDragStart(e, task.id)}
               onDragEnd={onDragEnd}
@@ -128,7 +151,7 @@ export function BoardColumn({
         ))}
 
         {/* Quick-add form for backlog column */}
-        {stage === 'backlog' && onQuickAdd && (
+        {columnKey === 'backlog' && onQuickAdd && (
           <>
             {quickAddOpen ? (
               <div className="rounded-lg border border-primary/40 bg-[hsl(var(--surface-1))] p-2.5 space-y-2">

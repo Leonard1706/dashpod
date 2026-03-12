@@ -1,0 +1,6 @@
+{
+  "hookSpecificOutput": {
+    "hookEventName": "SessionStart",
+    "additionalContext": "## Stage Instructions\nYou are in the Planning stage. Re-read .dash/tasks/b54171df-818b-4621-b0eb-ba27702061be.md; it is the durable Dash task contract if context is compacted. Create a detailed implementation plan: list the files you'll modify, the approach, any risks, and open questions. Present the plan clearly for human review. Do NOT write code yet. When the human approves your plan inside this Claude session, promote yourself to Implementing: curl -s http://127.0.0.1:59637/hook/stage?ptyId=b54171df-818b-4621-b0eb-ba27702061be\\&stage=implementing"
+  }
+}

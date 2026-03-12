@@ -5,8 +5,44 @@ import { BoardColumn } from './BoardColumn';
 import { StageConfigPopover } from './StageConfigPopover';
 import { ImportIssuesModal } from './ImportIssuesModal';
 import { useBoardDnd } from './useBoardDnd';
-import { TASK_STAGES } from '../../../shared/types';
 import type { Task, TaskStage, Project, GithubIssue } from '../../../shared/types';
+
+type BoardColumnKey = 'backlog' | 'working' | 'review' | 'done';
+
+const BOARD_COLUMNS: {
+  key: BoardColumnKey;
+  label: string;
+  stages: TaskStage[];
+  configOptions: { stage: TaskStage; label: string }[];
+}[] = [
+  {
+    key: 'backlog',
+    label: 'Backlog',
+    stages: ['backlog'],
+    configOptions: [{ stage: 'backlog', label: 'Backlog' }],
+  },
+  {
+    key: 'working',
+    label: 'Working',
+    stages: ['planning', 'implementing'],
+    configOptions: [
+      { stage: 'planning', label: 'Plan' },
+      { stage: 'implementing', label: 'Build' },
+    ],
+  },
+  {
+    key: 'review',
+    label: 'Review',
+    stages: ['review'],
+    configOptions: [{ stage: 'review', label: 'Review' }],
+  },
+  {
+    key: 'done',
+    label: 'Done',
+    stages: ['done'],
+    configOptions: [{ stage: 'done', label: 'Done' }],
+  },
+];
 
 interface BoardViewProps {
   projectName: string;
@@ -92,20 +128,63 @@ export function BoardView({
     return map;
   }, [tasks]);
 
+  const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+
+  const tasksByColumn = useMemo(() => {
+    return {
+      backlog: tasksByStage.backlog,
+      working: [...tasksByStage.planning, ...tasksByStage.implementing],
+      review: tasksByStage.review,
+      done: tasksByStage.done,
+    } satisfies Record<BoardColumnKey, Task[]>;
+  }, [tasksByStage]);
+
   const handleMove = useCallback(
-    (taskId: string, stage: TaskStage, index: number) => {
-      onMoveTask(taskId, stage, index);
+    (taskId: string, column: BoardColumnKey, visibleIndex: number) => {
+      const task = taskById.get(taskId);
+      if (!task) return;
+
+      const targetStage: TaskStage =
+        column === 'working'
+          ? task.stage === 'planning' || task.stage === 'implementing'
+            ? task.stage
+            : 'planning'
+          : column;
+
+      const columnTasks = tasksByColumn[column];
+      const boundedIndex = Math.max(0, Math.min(visibleIndex, columnTasks.length));
+      const targetIndex =
+        column === 'working'
+          ? columnTasks.slice(0, boundedIndex).filter((item) => item.stage === targetStage).length
+          : boundedIndex;
+
+      onMoveTask(taskId, targetStage, targetIndex);
     },
-    [onMoveTask],
+    [onMoveTask, taskById, tasksByColumn],
   );
 
   const handleConfigureStage = useCallback((stage: TaskStage, rect: DOMRect) => {
-    const stageInfo = TASK_STAGES.find((s) => s.key === stage);
-    setConfigStage({ stage, label: stageInfo?.label ?? stage, rect });
+    const label =
+      stage === 'planning'
+        ? 'Planning'
+        : stage === 'implementing'
+          ? 'Implementing'
+          : stage === 'review'
+            ? 'Review'
+            : stage === 'done'
+              ? 'Done'
+              : 'Backlog';
+    setConfigStage({ stage, label, rect });
   }, []);
 
   const { drag, handleDragStart, handleDragOver, handleColumnDragOver, handleDrop, handleDragEnd } =
-    useBoardDnd(handleMove);
+    useBoardDnd<BoardColumnKey>(handleMove);
+
+  const getTaskSubLabel = useCallback((task: Task) => {
+    if (task.stage === 'planning') return 'Planning';
+    if (task.stage === 'implementing') return 'Implementing';
+    return undefined;
+  }, []);
 
   if (tasks.length === 0) {
     return (
@@ -154,16 +233,17 @@ export function BoardView({
       />
       <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
         <div className="flex gap-3 h-full">
-          {TASK_STAGES.map(({ key, label }) => (
+          {BOARD_COLUMNS.map(({ key, label, configOptions }) => (
             <BoardColumn
               key={key}
-              stage={key}
+              columnKey={key}
               label={label}
-              tasks={tasksByStage[key]}
+              tasks={tasksByColumn[key]}
               taskActivity={taskActivity}
               activityChangedAt={activityChangedAt}
               artifactCounts={artifactCounts}
               gitRemote={project?.gitRemote}
+              getTaskSubLabel={key === 'working' ? getTaskSubLabel : undefined}
               dragTaskId={drag.taskId}
               isDropTarget={drag.taskId !== null && drag.overColumn === key}
               onDragStart={handleDragStart}
@@ -173,6 +253,7 @@ export function BoardView({
               onDrop={(e, index) => handleDrop(e, key, index)}
               onCardClick={onCardClick}
               onConfigureStage={project?.path ? handleConfigureStage : undefined}
+              configOptions={configOptions}
               onQuickAdd={key === 'backlog' ? onQuickAddBacklog : undefined}
             />
           ))}
