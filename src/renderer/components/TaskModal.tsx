@@ -169,6 +169,7 @@ export function TaskModal({
         autoApprove,
         baseRef,
         selectedIssues.length > 0 ? selectedIssues : undefined,
+        undefined,
         useWorktree ? pushRemote : undefined,
       );
       onClose();
